@@ -198,6 +198,16 @@ def test_addon_page_shows_github_languages(make_client: Any) -> None:
     assert "<dt>Languages</dt><dd>Python, CSS</dd>" in make_client().get(f"/addon/{FORK}").text
 
 
+def test_addon_page_shows_github_repo_creation_date(make_client: Any) -> None:
+    assert "<dt>Repository created</dt><dd>2019-05-01</dd>" in make_client().get(f"/addon/{FORK}").text
+
+
+def test_addon_page_without_repo_creation_date_has_no_row(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{KANJI_COPY}").text
+    assert "<dt>Last commit</dt>" in html
+    assert "Repository created" not in html
+
+
 @pytest.mark.parametrize(("addon_id", "license_text"), [
     (KANJI, "MIT <small>(from the license file in the package)</small>"),
     (OCCLUSION, "GPL-3.0 <small>(from the README)</small>"),

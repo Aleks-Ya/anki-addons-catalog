@@ -57,6 +57,7 @@
       {% if same_repo %}<dt>Same repository</dt><dd>{% for r in same_repo %}<a href="/addon/{{ r.id }}">{{ r.title }}</a>{{ ", " if not loop.last }}{% endfor %}{% if same_repo_more > 0 %} and {{ same_repo_more }} more{% endif %}</dd>{% endif %}
       {% if gh.fork_source %}<dt>Fork of</dt><dd><a href="https://github.com/{{ gh.fork_source }}" target="_blank" rel="noopener">{{ gh.fork_source }}</a></dd>{% endif %}
       <dt>Stars</dt><dd>⭐ {{ gh.stars }}{% if gh.fork_count is not none %} · forks {{ gh.fork_count }}{% endif %}{% if gh.open_issues is not none %} · open issues {{ gh.open_issues }}{% endif %}{% if gh.shared_with %} <small>(for the whole repository)</small>{% endif %}</dd>
+      {% if gh.created_at %}<dt>Repository created</dt><dd>{{ gh.created_at[:10] }}</dd>{% endif %}
       <dt>Last commit</dt><dd>{{ (gh.last_commit or "unknown")[:10] }}</dd>
       {% if gh.license %}<dt>License</dt><dd>{{ "A license file that GitHub does not recognize" if gh.license == "NOASSERTION" else gh.license }}</dd>{% endif %}
       {% if gh.language_bytes %}<dt>Languages</dt><dd>{{ gh.language_bytes | map(attribute="name") | join(", ") }}</dd>{% endif %}
