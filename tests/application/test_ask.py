@@ -1,5 +1,5 @@
 import asyncio
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any
 
 import pytest
@@ -154,26 +154,30 @@ async def test_budget_exhausted(catalog: McpCatalog) -> None:
 
 
 class QuotaLlm(FakeLlm):
-    """Refuses every request, as the API does at the workspace spend limit."""
+    """Refuses every request until `until`, as the API does at the workspace spend limit."""
+
+    def __init__(self, until: datetime) -> None:
+        super().__init__([])
+        self.until = until
 
     async def turn(self, *args: Any, **kwargs: Any) -> LlmTurn:
         self.requests.append([])
-        raise LlmQuotaExhausted("You have reached your specified workspace API usage limits.",
-                                datetime(2026, 12, 1, tzinfo=UTC))
+        raise LlmQuotaExhausted("You have reached your specified workspace API usage limits.", self.until)
 
 
 async def test_workspace_limit_pauses_ai_search(catalog: McpCatalog) -> None:
     usage = UsageStats()
-    llm = QuotaLlm([])
+    resumes_on = datetime.now(UTC).date() + timedelta(days=30)
+    llm = QuotaLlm(datetime.combine(resumes_on, time(), UTC))
     ask = service(catalog, llm, usage=usage)
     events = await collect(ask, "kanji")
-    assert events[-1] == AnswerEvent("error", budget_message(date(2026, 12, 1)))
-    assert "paused until 1 Dec 2026" in events[-1].data
+    assert events[-1] == AnswerEvent("error", budget_message(resumes_on))
+    assert f"paused until {resumes_on.day} {resumes_on:%b %Y}" in events[-1].data
     assert [q["outcome"] for q in usage.iter_questions()] == ["budget"]
     assert usage.today(u.AI_BUDGET_EXHAUSTED) == 1 and usage.today(u.AI_FAILED) == 0
     with pytest.raises(BudgetExhausted) as e:
         await collect(ask, "heatmap")
-    assert e.value.resumes_on == date(2026, 12, 1) and len(llm.requests) == 1  # no second request
+    assert e.value.resumes_on == resumes_on and len(llm.requests) == 1  # no second request
 
 
 class StoppedLlm(FakeLlm):
