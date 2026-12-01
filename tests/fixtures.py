@@ -37,7 +37,8 @@ def _addon(addon_id: int, title: str, *, likes: int, dislikes: int, update_date:
            duplicate_of: dict[str, Any] | None = None, duplicates: list[int] | None = None,
            shared_with: list[int] | None = None, github_license: str = "MIT",
            license: tuple[str, str] | None = None, clamav: list[str] | None = None,
-           ai_tooling: list[str] | None = None, ai_declaration: list[str] | None = None) -> AddonDetails:
+           ai_tooling: list[str] | None = None, ai_declaration: list[str] | None = None,
+           repo_created: str | None = "2019-05-01T08:00:00") -> AddonDetails:
     record: dict[str, Any] = {
         "id": addon_id,
         "anki_web": {
@@ -53,7 +54,7 @@ def _addon(addon_id: int, title: str, *, likes: int, dislikes: int, update_date:
         },
         "github": {
             "user": user, "repo": repo or title.lower().replace(" ", "-"), "stars": stars, "license": github_license,
-            "last_commit": update_date + "T10:00:00", "language_bytes": [{"name": "Python", "bytes": 1000}, {"name": "CSS", "bytes": 200}],
+            "last_commit": update_date + "T10:00:00", "created_at": repo_created, "language_bytes": [{"name": "Python", "bytes": 1000}, {"name": "CSS", "bytes": 200}],
             "tests_count": 3, "fork_count": 1,
             "open_issues": 0, "topics": [title.split()[0].lower()], "fork_source": fork_source,
             "shared_with": shared_with or [], "repo_sharing": "same_author" if shared_with else None,
@@ -107,7 +108,7 @@ def latest_addons() -> list[AddonDetails]:
         _addon(KANJI_COPY, "Stroke Order Reupload", likes=1, dislikes=1, update_date="2026-08-21",
                anki_version="25.02~", summary="Shows stroke order.", description="Stroke order.", tags=["dictionary"],
                user="alice", repo="kanji-helper", stars=50, duplicate_of={"id": KANJI, "evidence": "same_package"},
-               shared_with=[KANJI]),
+               shared_with=[KANJI], repo_created=None),
     ]
 
 
