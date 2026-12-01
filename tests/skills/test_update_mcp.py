@@ -20,7 +20,7 @@ dependencies = [
 TOOLS_SOURCE = '''
 def register_tools(mcp, services):
     @mcp.tool(annotations=READ_ONLY, description="Search")
-    def search_addons(query: str, limit: int = 10, *, primary_language: str | None = None):
+    def search_addons(query: str, limit: int = 10, *, primary_language: str | None = None) -> Page[AddonCard]:
         pass
 
     @mcp.tool(name="get_addon_record")
@@ -150,6 +150,45 @@ def test_tools() -> None:
                                           "get_addon_record": {"addon_id"}}
 
 
+def test_tool_results() -> None:
+    assert impact.tool_results(TOOLS_SOURCE) == {"search_addons": {"Page", "AddonCard"}, "get_addon_record": None}
+
+
+def test_type_refs_and_reachable() -> None:
+    models = """
+SqlCell = Annotated[Any, WithJsonSchema({})]
+
+class GithubInfo(BaseModel):
+    stars: int = 0
+
+class AddonCard(BaseModel):
+    github: GithubInfo | None = None
+
+class Page(BaseModel, Generic[T]):
+    items: list[T]
+
+class Tag(BaseModel):
+    name: str
+
+class SqlResult(BaseModel):
+    rows: list[list[SqlCell]]
+"""
+    application = """
+class TagUsage(Tag):
+    count: int
+
+class ForkFamily(BaseModel):
+    members: list[AddonCard]
+"""
+    refs = impact.type_refs([models, application])
+    assert refs["SqlCell"] == {"Annotated", "Any", "WithJsonSchema"}
+    assert refs["TagUsage"] == {"Tag", "int"}
+    assert impact.reachable({"Page", "AddonCard"}, refs) >= {"Page", "AddonCard", "GithubInfo"}
+    assert "SqlResult" not in impact.reachable({"Page", "AddonCard", "TagUsage"}, refs)
+    assert impact.reachable({"ForkFamily"}, refs) >= {"AddonCard", "GithubInfo"}
+    assert impact.reachable({"SqlResult"}, refs) >= {"SqlResult", "SqlCell"}
+
+
 def test_top_level_names() -> None:
     source = "from x import y as z\nimport a.b\nA = 1\nB: int = 2\nclass C: pass\ndef d(): pass\n"
     assert impact.top_level_names(source) == {"z", "a", "A", "B", "C", "d"}
@@ -202,6 +241,13 @@ def test_field_findings() -> None:
     assert lines == ["NEW field AddonCard.primary_language: str | None",
                      ("INFO field AddonCard.license description changed, the app names 'license' in addon.html:2: "
                       "'The resolved license'")]
+    checks, lines = impact.field_findings(base, target, files, reached={"AddonCard"})
+    assert checks == []
+    assert lines == ["NEW field AddonCard.primary_language: str | None",
+                     ("INFO field AddonCard.license description changed, the app names 'license' in addon.html:2: "
+                      "'The resolved license'"),
+                     "INFO field GithubInfo.languages removed (no tool or import of the app reaches GithubInfo)",
+                     "INFO field GithubInfo.stars type int -> float (no tool or import of the app reaches GithubInfo)"]
 
 
 def test_news() -> None:

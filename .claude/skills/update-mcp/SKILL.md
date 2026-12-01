@@ -34,7 +34,7 @@ docstring:
 | `ready.py` | Branch `main`, clean tree, an exact pin in `pyproject.toml`, the same version in `uv.lock` | 0 ok, 1 not |
 | `releases.py [--target X.Y.Z]` | The pinned version, newer releases with dates, PyPI status and commits, the recommended one, unreleased MCP commits; with `--target` whether that version can be the upgrade | 0 found/ok, 1 invalid, 2 up to date |
 | `changes.py <base> <target>` | The commits, the dataset tag before and after, and the patches of the MCP surface, the modules the app imports, the docs and the MCP's fixture | 0 |
-| `impact.py <base> <target>` | `FAIL` for what the app relies on and the target breaks (tools, arguments, imports, result fields the app names), `NEW` tools, parameters and fields, `INFO` the rest | 0 nothing breaks, 1 a FAIL |
+| `impact.py <base> <target>` | `FAIL` for what the app relies on and the target breaks (tools, arguments, imports, result fields of the models the app gets that it names), `NEW` tools, parameters and fields, `INFO` the rest | 0 nothing breaks, 1 a FAIL |
 | `pin.py <target>` | Moves the pin, the lock and the environment; lists the packages that moved | 0 ok, 1 not |
 | `local_check.py <target> [--page P[=T]]... [--ask Q]...` | The app on the real dataset: startup, pages, up to 3 real AI questions and their cost | 0 ok, 1 not |
 | `verify_upgrade.py <target>` | The upgrade commit: subject, pin and lock at `HEAD`, clean tree | 0 ok, 1 not |
