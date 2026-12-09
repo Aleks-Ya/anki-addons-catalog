@@ -29,21 +29,43 @@
     status.append(p);
   };
 
+  // A rejected token shows the button again instead of resetting the widget: in Managed mode a reset can pass by
+  // itself, so a wrong secret on the server would ask siteverify in a loop.
   function verify() {
     setStatus("Please confirm you are human to use the AI search.", false);
-    const render = () => window.turnstile.render(widget, {
-      sitekey: siteKey,
-      callback: async (token) => {
-        const response = await fetch("/api/verify", {
-          method: "POST",
-          body: new URLSearchParams({ token }),
-          credentials: "same-origin",
-        });
-        widget.replaceChildren();
-        if (response.ok) start(); else showError("The check failed. Please reload the page.");
-      },
-    });
-    if (window.turnstile) render();
+    let id;
+    const render = () => {
+      if (!window.turnstile) {  // the script was blocked or failed to load
+        showError("The human check could not load. Please reload the page.");
+        return;
+      }
+      id = window.turnstile.render(widget, {
+        sitekey: siteKey,
+        action: "ask",  // the server accepts only tokens for this action
+        callback: async (token) => {
+          const ok = await fetch("/api/verify", {
+            method: "POST",
+            body: new URLSearchParams({ token }),
+            credentials: "same-origin",
+          }).then((response) => response.ok, () => false);
+          window.turnstile.remove(id);
+          if (ok) {
+            start();
+          } else {
+            showError("The check failed. Please try again.");
+            button.hidden = false;
+          }
+        },
+        "error-callback": (code) => {
+          window.turnstile.remove(id);
+          showError(`The human check failed (error ${code}). Please try again later.`);
+          return true;  // handled: Turnstile does not log a warning
+        },
+        "expired-callback": () => window.turnstile.reset(id),
+        "timeout-callback": () => window.turnstile.reset(id),
+      });
+    };
+    if (window.turnstile || document.readyState === "complete") render();
     else window.addEventListener("load", render, { once: true });
   }
 

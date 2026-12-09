@@ -105,6 +105,52 @@ def test_mcp_log() -> None:
     assert not smoke.mcp_log(["===== Application Startup at 2026-11-08 10:00:00 ====="])[0]
 
 
+def test_site_key() -> None:
+    page = '<section id="ai" data-site-key="{}">'
+    assert smoke.site_key(200, page.format("0x4AAA"), test_keys=False) == (True, "0x4AAA")
+    assert smoke.site_key(200, page.format(smoke.TEST_SITE_KEY), test_keys=True)[0]
+    assert not smoke.site_key(200, page.format(smoke.TEST_SITE_KEY), test_keys=False)[0]
+    assert not smoke.site_key(200, page.format("0x4AAA"), test_keys=True)[0]
+    assert smoke.site_key(200, page.format(""), test_keys=False)[1].startswith("empty")
+    assert not smoke.site_key(500, "error", test_keys=False)[0]
+
+
+START = "===== Application Startup at 2026-12-10 10:00:00 ====="
+PROBES = ["INFO security: Turnstile probe: DNS challenges.cloudflare.com: 104.16.0.1",
+          "WARNING security: Turnstile probe: HTTPS siteverify, IPv6 failed after 5.0 s: ConnectTimeout('')",
+          "INFO security: Turnstile probe: HTTPS siteverify, default ok in 0.20 s: HTTP 200, success True"]
+REAL = "INFO security: Turnstile probe: secret ok in 0.10 s: accepted by Cloudflare"
+TEST = "INFO security: Turnstile probe: secret ok in 0.10 s: a test secret, it accepts every token"
+ON = "INFO bootstrap: Turnstile: on (site key 0x4AAA)"
+
+
+def test_turnstile_log() -> None:
+    assert smoke.turnstile_log([START, ON, *PROBES, REAL], test_keys=False) == (
+        True, "on, siteverify reachable, secret accepted, HTTPS siteverify, IPv6 failed")
+    assert smoke.turnstile_log([START, ON, *PROBES, TEST], test_keys=True)[0]
+    assert not smoke.turnstile_log([START, ON, *PROBES, TEST], test_keys=False)[0]
+    assert not smoke.turnstile_log([START, ON, *PROBES, REAL], test_keys=True)[0]
+    off = "WARNING bootstrap: Turnstile: off (no ANKI_CATALOG_TURNSTILE_SECRET)"
+    assert smoke.turnstile_log([START, ON, START, off], test_keys=False) == (
+        False, "Turnstile off (no ANKI_CATALOG_TURNSTILE_SECRET)")
+    assert smoke.turnstile_log([START], test_keys=False)[1] == "no 'Turnstile:' line in the log since the last start"
+    assert smoke.turnstile_log([START, ON, *PROBES], test_keys=False)[1] == "no 'Turnstile probe: secret' line yet"
+    rejected = ("WARNING security: Turnstile probe: secret failed after 0.1 s: ValueError('Cloudflare rejected "
+                "ANKI_CATALOG_TURNSTILE_SECRET')")
+    assert "Cloudflare rejected" in smoke.turnstile_log([START, ON, *PROBES, rejected], test_keys=False)[1]
+    unreachable = PROBES[2].replace("ok in 0.20 s: HTTP 200, success True", "failed after 10.0 s: ConnectTimeout('')")
+    assert not smoke.turnstile_log([START, ON, unreachable, REAL], test_keys=False)[0]
+    session = "WARNING bootstrap: No ANKI_CATALOG_SESSION_SECRET: every restart makes the Turnstile passes invalid"
+    assert smoke.turnstile_log([START, ON, session, *PROBES, REAL], test_keys=False)[1].endswith(
+        "no ANKI_CATALOG_SESSION_SECRET")
+
+
+def test_verify_pass() -> None:
+    assert smoke.verify_pass(200, '{"ok": true}')[0]
+    assert not smoke.verify_pass(403, '{"ok": false}')[0]
+    assert not smoke.verify_pass(200, "<html>")[0]
+
+
 def sse(*events: tuple[str, object]) -> str:
     return "".join(f"event: {name}\ndata: {json.dumps(data)}\n\n" for name, data in events)
 
