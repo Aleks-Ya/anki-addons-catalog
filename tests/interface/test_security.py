@@ -119,3 +119,38 @@ async def test_a_network_error_starts_one_probe_per_interval(monkeypatch: pytest
 
 async def test_no_probe_when_turnstile_is_off() -> None:
     assert HumanCheck("site", None, "s", 3600).start_probe() is None
+
+
+def ip_request(headers: dict[str, str], peer: str | None = "10.0.0.9") -> Any:
+    from starlette.requests import Request
+    return Request({"type": "http", "headers": [(k.lower().encode(), v.encode()) for k, v in headers.items()],
+                    "client": (peer, 1234) if peer else None})
+
+
+@pytest.mark.parametrize(("forwarded", "hops", "expected"), [
+    ("1.1.1.1", 1, "1.1.1.1"),
+    ("6.6.6.6, 1.1.1.1", 1, "1.1.1.1"),  # the visitor faked the first entry
+    ("6.6.6.6,1.1.1.1 ,  10.0.0.2", 2, "1.1.1.1"),
+    ("1.1.1.1, 10.0.0.2", 3, "1.1.1.1"),  # fewer entries than proxies: all came from proxies
+    ("  ", 1, "10.0.0.9"),
+])
+def test_client_ip_from_forwarded_for(forwarded: str, hops: int, expected: str) -> None:
+    assert security.ClientIp("X-Forwarded-For", hops)(ip_request({"X-Forwarded-For": forwarded})) == expected
+
+
+def test_client_ip_from_another_header_or_the_peer() -> None:
+    headers = {"X-Forwarded-For": "6.6.6.6", "CF-Connecting-IP": " 1.1.1.1 "}
+    assert security.ClientIp("cf-connecting-ip")(ip_request(headers)) == "1.1.1.1"
+    assert security.ClientIp("cf-connecting-ip")(ip_request({"X-Forwarded-For": "6.6.6.6"})) == "10.0.0.9"
+    assert security.ClientIp("")(ip_request(headers)) == "10.0.0.9"
+    assert security.ClientIp()(ip_request({})) == "10.0.0.9"
+    assert security.ClientIp()(ip_request({}, peer=None)) == "unknown"
+
+
+def test_client_ip_describe() -> None:
+    assert security.ClientIp().describe() == "entry 1 from the right of X-Forwarded-For"
+    assert security.ClientIp("x-forwarded-for", 2).describe() == "entry 2 from the right of X-Forwarded-For"
+    assert security.ClientIp("CF-Connecting-IP").describe() == "cf-connecting-ip"
+    assert security.ClientIp(" ").describe() == "TCP peer address"
+    with pytest.raises(ValueError, match="at least 1"):
+        security.ClientIp(hops=0)

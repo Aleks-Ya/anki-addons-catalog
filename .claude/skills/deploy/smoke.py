@@ -16,6 +16,7 @@ applies). It costs a few cents of Claude credits.
 """
 import argparse
 import base64
+import ipaddress
 import json
 import re
 import subprocess
@@ -30,6 +31,7 @@ from space import Target, get_target, git, hf_token, version_at
 
 ADDON = 1374772155  # Image Occlusion Enhanced
 TEST_SITE_KEY = "1x00000000000000000000AA"  # Cloudflare's always-pass test site key
+FAKE_IP = "203.0.113.7"  # a documentation address, sent as X-Forwarded-For: the app must not take it
 TURNSTILE_REQUIRED = ("HTTPS siteverify, default", "secret")  # the probe checks that decide whether Turnstile works
 Check = tuple[bool, str]
 _SITE_KEY = re.compile(r'data-site-key="([^"]*)"')
@@ -182,6 +184,24 @@ def answer(events: list[tuple[str, Any]], token_var: str) -> Check:
     return True, f"{cards['count']} cards, {summaries} with a summary"
 
 
+def client_ip(status: int, body: str) -> Check:
+    """Checks /admin/client-ip, asked with a fake X-Forwarded-For: the app must take the address the proxy saw, not
+    the visitor's fake one, and not a proxy's internal one (all visitors would share one rate limit)."""
+    if status == 404:
+        return False, "HTTP 404: no /admin/client-ip (a version before it?) or no ANKI_CATALOG_ADMIN_TOKEN on the Space"
+    try:
+        data = json.loads(body)
+        address = ipaddress.ip_address(data["client_ip"])
+    except (ValueError, KeyError, TypeError):
+        return False, f"HTTP {status}: {body[:200]}"
+    detail = f"{address} ({data.get('source')}), headers {data.get('headers')}"
+    if str(address) == FAKE_IP:
+        return False, f"the visitor's fake address: {detail}; set ANKI_CATALOG_PROXY_HOPS or _CLIENT_IP_HEADER"
+    if not address.is_global:
+        return False, f"not a public address: {detail}; set ANKI_CATALOG_PROXY_HOPS or _CLIENT_IP_HEADER"
+    return True, detail
+
+
 def env_value(text: str, name: str) -> str | None:
     for line in text.splitlines():
         key, _, value = line.partition("=")
@@ -223,6 +243,13 @@ def checks(sha: str, space: Target, pages: list[str], question: str | None) -> l
         results += [("MCP server log", mcp_log(lines)), ("Turnstile log", turnstile_log(lines, space.test_keys))]
     except (subprocess.SubprocessError, OSError) as e:
         results.append(("run log", (False, f"cannot read the run log: {e}")))
+    login = admin_login(space)
+    for name, base in (("client IP", space.site), ("domain client IP", space.domain)):
+        if base and login:
+            fake = {"X-Forwarded-For": FAKE_IP}
+            results.append((name, client_ip(*fetch(base + "/admin/client-ip", headers | login | fake))))
+        elif base:
+            results.append((name, (False, f"no {space.admin_token_var} in .env")))
     if space.test_keys:
         results.append(("Turnstile pass", verify_pass(*fetch(space.site + "/api/verify", headers,
                                                              form={"token": "XXXX.DUMMY.TOKEN.XXXX"}))))
@@ -234,14 +261,20 @@ def checks(sha: str, space: Target, pages: list[str], question: str | None) -> l
     return results
 
 
-def ask(space: Target, headers: dict[str, str], question: str) -> Check:
+def admin_login(space: Target) -> dict[str, str]:
+    """The admin's Basic auth header, with the password from `.env`; empty when it is not there."""
     with open(".env") as f:
         password = env_value(f.read(), space.admin_token_var)
     if not password:
+        return {}
+    return {"Authorization": "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()}
+
+
+def ask(space: Target, headers: dict[str, str], question: str) -> Check:
+    login = admin_login(space)
+    if not login:
         return False, f"no {space.admin_token_var} in .env"
-    login = base64.b64encode(f"admin:{password}".encode()).decode()
-    status, body = fetch(f"{space.site}/api/ask?q={urllib.parse.quote_plus(question)}",
-                         headers | {"Authorization": f"Basic {login}"}, timeout=180)
+    status, body = fetch(f"{space.site}/api/ask?q={urllib.parse.quote_plus(question)}", headers | login, timeout=180)
     if status != 200:
         return False, f"HTTP {status}: {body[:200]}"
     return answer(parse_sse(body), space.admin_token_var)

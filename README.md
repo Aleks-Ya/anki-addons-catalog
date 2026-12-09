@@ -79,3 +79,6 @@ Anthropic SDK directly.
 | `ANKI_CATALOG_USAGE_SAVE_SECONDS` | `300` | How often the counters are saved to `/data` (also on shutdown) |
 | `ANKI_CATALOG_QUESTION_DAYS` | `90` | How long the AI question log (`/admin/questions`) keeps questions |
 | `ANKI_CATALOG_LOG_LEVEL` | `INFO` | Logs go to stderr |
+| `ANKI_CATALOG_CLIENT_IP_HEADER` | `x-forwarded-for` | Header with the visitor's IP (for the rate limit), e.g. `cf-connecting-ip` behind the Cloudflare proxy; empty: the TCP peer address |
+| `ANKI_CATALOG_PROXY_HOPS` | `1` | Proxies that add an `X-Forwarded-For` entry: the visitor's IP is that entry from the right |
+| `ANKI_CATALOG_FORWARDED_ALLOW_IPS` | `*` | Proxy addresses whose `X-Forwarded-Proto` (and `X-Forwarded-For`) uvicorn believes |

@@ -113,6 +113,27 @@ To deploy to an existing Space, use the skill `/deploy`. CI does not deploy.
 
 Run one replica: the rate limiter and the caches live in memory and reset on restart.
 
+### Visitor IP
+
+The rate limit of AI search counts questions per visitor IP, which the app reads from a header that the host's
+proxy sets. Each proxy appends the address it saw to `X-Forwarded-For`, and a visitor can send the header with any
+entries, so the app takes the entry `ANKI_CATALOG_PROXY_HOPS` (default 1) from the right, which the visitor cannot
+fake. Behind the Cloudflare proxy (orange cloud), set `ANKI_CATALOG_CLIENT_IP_HEADER=cf-connecting-ip`; that is only
+safe when the origin accepts traffic from Cloudflare alone. Without a proxy, set it empty: the app takes the TCP peer
+address. The startup log has one `Client IP:` line with the setting.
+
+To see what a host's proxy sends, open `/admin/client-ip` with the admin login (see
+[Usage statistics](#usage-statistics)), e.g. with a fake entry:
+
+```bash
+curl -su "admin:$ANKI_CATALOG_ADMIN_TOKEN" -H "X-Forwarded-For: 203.0.113.7" \
+  https://ya-alex-anki-addons-catalog.hf.space/admin/client-ip
+```
+
+It returns the address the app uses (`client_ip`), the setting and the proxy headers as they arrived. `client_ip`
+must be your own public address, not the fake one and not an internal one of the proxy. The `/deploy` smoke test
+checks this.
+
 ### Staging
 
 The private Space `Ya-Alex/anki-addons-catalog-staging` runs any commit before it goes to production. Deploy to it

@@ -181,3 +181,14 @@ def test_page_spec() -> None:
     assert smoke.page_spec("/search?q=a+b=Q&A = x") == ("/search?q=a+b", "Q&A = x")
     with pytest.raises(ValueError, match="key=value"):
         smoke.page_spec("/search?q")
+
+
+def test_client_ip() -> None:
+    def body(address: str) -> str:
+        return json.dumps({"client_ip": address, "source": "x", "headers": {"x-forwarded-for": "a"}})
+    assert smoke.client_ip(200, body("8.8.4.4"))[0]
+    assert "fake" in smoke.client_ip(200, body(smoke.FAKE_IP))[1]
+    assert "not a public" in smoke.client_ip(200, body("10.0.0.2"))[1]
+    assert not smoke.client_ip(200, body("unknown"))[0]
+    assert smoke.client_ip(404, "")[1].startswith("HTTP 404")
+    assert not smoke.client_ip(401, "")[0]

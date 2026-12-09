@@ -184,6 +184,12 @@ The script prints one `PASS` or `FAIL` line per check and exits 1 if any check f
   `ANKI_CATALOG_ADMIN_TOKEN`; an error shows its message (budget spent, catalog unavailable). Report it; don't retry.
   Ask one question per deploy: answers are cached per question for the life of the container, so asking again
   tests nothing. If the deployed commit changed AI search, pick a question that exercises the change instead.
+- The visitor's IP: `/admin/client-ip`, asked as the admin with a fake `X-Forwarded-For` entry (also through the
+  custom domain on production), must return your public address, not the fake one and not an internal one of the
+  proxy. Otherwise every visitor can fake the address and skip the rate limit, or all visitors share one limit: set
+  the Space variable `ANKI_CATALOG_PROXY_HOPS` or `ANKI_CATALOG_CLIENT_IP_HEADER` from the headers in the detail
+  (README-DEV, "Visitor IP"). A 404 means the deployed version has no such page (before 0.12.0) or the Space has no
+  `ANKI_CATALOG_ADMIN_TOKEN`.
 - If the deployed commit changed a page, add `--page <path>=<text>` (repeatable) with a text the change shows; it
   must return 200 and contain the text.
 
