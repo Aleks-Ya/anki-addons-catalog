@@ -644,6 +644,29 @@ def test_ask_rate_limited_per_pass(make_client: Any, monkeypatch: pytest.MonkeyP
     assert ask("3.3.3.3")[-1][0] == "done"  # 2.2.2.2 used its own token on the denied question
 
 
+def test_ask_rate_limit_ignores_a_faked_first_forwarded_entry(make_client: Any) -> None:
+    client = make_client(rate_limit_per_hour=1)
+
+    def ask(forwarded: str) -> list[tuple[str, Any]]:
+        return sse_events(client.get("/api/ask", params={"q": "kanji"}, headers={"X-Forwarded-For": forwarded}).text)
+
+    assert ask("6.6.6.6, 1.1.1.1")[-1][0] == "done"
+    events = ask("7.7.7.7, 1.1.1.1")  # a new fake entry, the same address from the proxy
+    assert events[0][0] == "error" and "many questions" in events[0][1]
+    assert ask("6.6.6.6, 2.2.2.2")[-1][0] == "done"
+
+
+def test_admin_client_ip(make_client: Any) -> None:
+    client = make_client(admin_token="secret", proxy_hops=2)
+    headers = {"X-Forwarded-For": "6.6.6.6, 1.1.1.1, 10.0.0.2", "X-Forwarded-Proto": "https", "X-Other": "x"}
+    assert client.get("/admin/client-ip", headers=headers).status_code == 401
+    data = client.get("/admin/client-ip", headers=headers, auth=("admin", "secret")).json()
+    assert data["client_ip"] == "1.1.1.1"
+    assert data["source"] == "entry 2 from the right of X-Forwarded-For"
+    assert data["headers"] == {"x-forwarded-for": "6.6.6.6, 1.1.1.1, 10.0.0.2", "x-forwarded-proto": "https"}
+    assert data["request_client"] == "testclient" and data["scheme"] == "http"
+
+
 def test_pass_ids_are_unique_and_old_cookies_invalid() -> None:
     from starlette.requests import Request
 

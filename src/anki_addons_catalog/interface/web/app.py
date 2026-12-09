@@ -6,7 +6,7 @@ import re
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import quote, urlencode
@@ -50,7 +50,7 @@ from anki_addons_catalog.interface.web.rendering import (
     render_markdown,
     render_readme,
 )
-from anki_addons_catalog.interface.web.security import PASS_COOKIE, HumanCheck, client_ip
+from anki_addons_catalog.interface.web.security import PASS_COOKIE, ClientIp, HumanCheck
 
 log = logging.getLogger(__name__)
 
@@ -72,6 +72,8 @@ SIMILAR_PAGE = 12
 MAX_RELATED = 10  # linked copies or addons of the same repo on an addon page
 SUGGESTIONS = 10
 ANKIWEB_LINK = re.compile(r"/shared/info/(\d+)")
+PROXY_HEADERS = ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip", "true-client-ip",
+                 "x-forwarded-proto")  # shown on /admin/client-ip
 
 
 @dataclass
@@ -89,6 +91,7 @@ class WebContext:
     daily_budget_usd: float = 0.0
     monthly_budget_usd: float = 0.0
     usage_save_seconds: int = 0
+    client_ip: ClientIp = field(default_factory=ClientIp)
 
 
 def _static_hashes() -> dict[str, str]:
@@ -300,7 +303,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
     @app.post("/api/verify")
     async def verify(request: Request, token: str = Form("")) -> Response:
-        if not await ctx.human.verify(token, client_ip(request)):
+        if not await ctx.human.verify(token, ctx.client_ip(request)):
             return JSONResponse({"ok": False}, status_code=403)
         response = JSONResponse({"ok": True})
         response.set_cookie(PASS_COOKIE, ctx.human.issue_pass(), max_age=ctx.human.ttl_seconds, httponly=True,
@@ -345,7 +348,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
             ctx.usage.add(u.AI_VERIFY)
             return stream(single("verify", None))
         pass_id = ctx.human.pass_id(request)
-        keys = [f"ip:{client_ip(request)}", *([f"pass:{pass_id}"] if pass_id else [])]
+        keys = [f"ip:{ctx.client_ip(request)}", *([f"pass:{pass_id}"] if pass_id else [])]
         if not admin and not all(ctx.limiter.allow(key) for key in keys):  # per pass: a pass works from any IP
             ctx.usage.add(u.AI_RATE_LIMITED)
             return stream(single("error", "You have asked many questions in a short time. Please wait a bit, "
@@ -496,6 +499,13 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
                     spent_today=ctx.usage.today(u.AI_COST_USD), daily_budget=ctx.daily_budget_usd,
                     spent_month=ctx.usage.this_month(u.AI_COST_USD), monthly_budget=ctx.monthly_budget_usd,
                     paused_until=ctx.ask.budget.resumes_on())
+
+    @app.get("/admin/client-ip", dependencies=[Depends(require_admin)])
+    async def admin_client_ip(request: Request) -> dict[str, Any]:
+        """What the host's proxy sends and which address the app takes from it, to set the client IP settings."""
+        return {"client_ip": ctx.client_ip(request), "source": ctx.client_ip.describe(),
+                "request_client": request.client.host if request.client else None, "scheme": request.url.scheme,
+                "headers": {name: request.headers[name] for name in PROXY_HEADERS if name in request.headers}}
 
     @app.get("/admin/questions", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
     async def admin_questions(request: Request, offset: int = 0) -> HTMLResponse:

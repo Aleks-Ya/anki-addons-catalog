@@ -46,12 +46,39 @@ async def connect(address: str) -> None:
     writer.close()
 
 
-def client_ip(request: Request) -> str:
-    """The visitor's address: the first X-Forwarded-For entry set by the HuggingFace proxy, else the peer."""
-    forwarded = request.headers.get("x-forwarded-for")
-    if forwarded:
-        return forwarded.split(",")[0].strip()
-    return request.client.host if request.client else "unknown"
+FORWARDED_FOR = "x-forwarded-for"
+
+
+class ClientIp:
+    """The visitor's address, from the header the host's proxy sets (`ANKI_CATALOG_CLIENT_IP_HEADER`).
+
+    Each proxy appends the address it saw to X-Forwarded-For, and the visitor can send the header with any entries,
+    so only the last `hops` entries are trustworthy: the address is the `hops`-th entry from the right. Another
+    header (e.g. CF-Connecting-IP) holds one address. Without the header, or with no header configured, it is the
+    TCP peer address.
+    """
+
+    def __init__(self, header: str = FORWARDED_FOR, hops: int = 1) -> None:
+        if hops < 1:
+            raise ValueError(f"hops must be at least 1, not {hops}")
+        self.header = header.strip().lower()
+        self.hops = hops
+
+    def __call__(self, request: Request) -> str:
+        value = request.headers.get(self.header, "").strip() if self.header else ""
+        if value and self.header == FORWARDED_FOR:
+            entries = [entry.strip() for entry in value.split(",")]
+            value = entries[-self.hops] if len(entries) >= self.hops else entries[0]  # fewer: all from proxies
+        if value:
+            return value
+        return request.client.host if request.client else "unknown"
+
+    def describe(self) -> str:
+        if not self.header:
+            return "TCP peer address"
+        if self.header == FORWARDED_FOR:
+            return f"entry {self.hops} from the right of X-Forwarded-For"
+        return self.header
 
 
 class HumanCheck:

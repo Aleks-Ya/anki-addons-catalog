@@ -52,3 +52,17 @@ def test_unknown_model_needs_all_prices() -> None:
     profile = settings(model="claude-x", price_input_per_mtok=1, price_output_per_mtok=5, price_cache_read_per_mtok=0.1,
                        price_cache_write_per_mtok=1.25).model_profile()
     assert profile.pricing == Pricing(1, 5, 0.1, 1.25) and not profile.fallbacks
+
+
+def test_client_ip_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert (settings().client_ip_header, settings().proxy_hops) == ("x-forwarded-for", 1)
+    monkeypatch.setenv("ANKI_CATALOG_CLIENT_IP_HEADER", "cf-connecting-ip")
+    monkeypatch.setenv("ANKI_CATALOG_PROXY_HOPS", "2")
+    monkeypatch.setenv("ANKI_CATALOG_FORWARDED_ALLOW_IPS", "10.0.0.0/8")
+    s = settings()
+    assert (s.client_ip_header, s.proxy_hops, s.forwarded_allow_ips) == ("cf-connecting-ip", 2, "10.0.0.0/8")
+
+
+def test_proxy_hops_must_be_positive() -> None:
+    with pytest.raises(ValueError, match="proxy_hops"):
+        settings(proxy_hops=0)

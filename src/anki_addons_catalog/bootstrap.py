@@ -18,7 +18,7 @@ from anki_addons_catalog.application.usage import AI_COST_USD, MEMORY, UsageStat
 from anki_addons_catalog.config import Settings
 from anki_addons_catalog.domain.ports import CatalogPort, LlmPort
 from anki_addons_catalog.interface.web.app import WebContext, create_web_app
-from anki_addons_catalog.interface.web.security import HumanCheck
+from anki_addons_catalog.interface.web.security import ClientIp, HumanCheck
 
 log = logging.getLogger(__name__)
 
@@ -108,12 +108,15 @@ def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmP
     log_turnstile(settings.turnstile_site_key, turnstile_secret, _secret(settings.session_secret))
     human = HumanCheck(settings.turnstile_site_key, turnstile_secret,
                        _secret(settings.session_secret), settings.pass_ttl_seconds)
+    client_ip = ClientIp(settings.client_ip_header, settings.proxy_hops)
+    log.info("Client IP: %s", client_ip.describe())
     ctx = WebContext(catalog_port=port, catalog=catalog_service, ask=ask, human=human,
                      limiter=RateLimiter(settings.rate_limit_per_hour), public_url=settings.public_url.rstrip("/"),
                      max_query_chars=settings.max_query_chars, keepalive_seconds=settings.mcp_keepalive_seconds,
                      usage=usage, admin_token=_secret(settings.admin_token),
                      daily_budget_usd=settings.daily_budget_usd,
-                     monthly_budget_usd=settings.monthly_budget_usd, usage_save_seconds=settings.usage_save_seconds)
+                     monthly_budget_usd=settings.monthly_budget_usd, usage_save_seconds=settings.usage_save_seconds,
+                     client_ip=client_ip)
 
     async def close() -> None:
         try:
