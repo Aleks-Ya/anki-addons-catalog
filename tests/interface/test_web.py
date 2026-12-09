@@ -657,6 +657,34 @@ def test_ask_rate_limit_ignores_a_faked_first_forwarded_entry(make_client: Any) 
     assert ask("6.6.6.6, 2.2.2.2")[-1][0] == "done"
 
 
+def test_admin_status(make_client: Any) -> None:
+    assert make_client().get("/admin/status", auth=("admin", "")).status_code == 404  # no admin token
+    client = make_client(admin_token="secret", commit="abc123")
+    assert client.get("/admin/status").status_code == 401
+    data = client.get("/admin/status", auth=("admin", "secret")).json()
+    assert data["version"] == __version__ and data["commit"] == "abc123" and data["started_at"].endswith("+00:00")
+    assert data["model"] == "claude-sonnet-5-5" and data["usage"] == "in memory (reset on restart)"
+    assert data["mcp"] == {"server": "given", "dataset": data["mcp"]["dataset"], "catalog_unavailable": 0}
+    assert data["mcp"]["dataset"]  # the fixture's snapshot date
+    assert data["turnstile"] == {"state": "off", "site_key": None, "session_secret": False,
+                                 "probe": {"state": "not run", "checks": {}}}
+
+
+def test_admin_status_counts_catalog_unavailable_pages(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    from anki_addons_catalog.application.catalog import CatalogService
+    from anki_addons_catalog.domain.errors import CatalogUnavailable
+
+    client = make_client(admin_token="secret")
+
+    async def down(self: Any, *args: Any, **kwargs: Any) -> None:
+        raise CatalogUnavailable("down")
+    monkeypatch.setattr(CatalogService, "top", down)
+    assert client.get("/").status_code == 503
+    assert client.get("/").status_code == 503
+    data = client.get("/admin/status", auth=("admin", "secret")).json()
+    assert data["mcp"]["catalog_unavailable"] == 2
+
+
 def test_admin_client_ip(make_client: Any) -> None:
     client = make_client(admin_token="secret", proxy_hops=2)
     headers = {"X-Forwarded-For": "6.6.6.6, 1.1.1.1, 10.0.0.2", "X-Forwarded-Proto": "https", "X-Other": "x"}

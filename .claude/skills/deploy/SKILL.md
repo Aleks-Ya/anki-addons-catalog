@@ -167,17 +167,20 @@ The script prints one `PASS` or `FAIL` line per check and exits 1 if any check f
 - The About page must show the `anki-addons-mcp` version locked in `uv.lock` at `TARGET` (the one the tests ran
   against). Another version means the Space serves an old image (see "Check that the image was really rebuilt" in
   step 4).
-- The run log must say "MCP server: in-process". A URL there means the Space variable `ANKI_CATALOG_MCP_URL` is set:
-  warn the user, since the HF proxy answers requests from the catalog Space to the MCP Space with HTTP 429 in bursts
-  (README-DEV, "MCP server").
-- Turnstile must be on on production and off on staging (HF blocks the call to Cloudflare's siteverify, so it
+- The `MCP server` and `Turnstile` checks read `/admin/status` as the admin, not the Space's run log. A 404 there
+  means the deployed version has no such page (before 0.12.0) or the Space has no `ANKI_CATALOG_ADMIN_TOKEN`.
+- `MCP server`: the server must be `in-process`; the detail gives the dataset date and the number of "Catalog
+  unavailable" pages since the start. A URL means the Space variable `ANKI_CATALOG_MCP_URL` is set: warn the user,
+  since the HF proxy answers requests from the catalog Space to the MCP Space with HTTP 429 in bursts (README-DEV,
+  "MCP server").
+- `Turnstile` must be on on production and off on staging (HF blocks the call to Cloudflare's siteverify, so it
   cannot work there; README-DEV, "Staging"). On production the search page must have a site key other than the test
-  key `1x00000000000000000000AA`, the run log since the start must say "Turnstile: on", and the probe lines
-  "HTTPS siteverify, default" and "secret" must be ok, with the real secret ("accepted by Cloudflare"). Other failed
-  probe checks (e.g. IPv6) are only listed in the detail. On staging the search page must have no site key and the
-  run log must say "Turnstile: off": a key, "on" or a warning about a half-done setup means a Turnstile setting is
-  still on the staging Space. On a failure, see README-DEV, "Cloudflare Turnstile". "No 'Turnstile probe: … line
-  yet'" can mean the probe has not finished: run the script again once.
+  key `1x00000000000000000000AA`, the status must say "on", and the probe checks "HTTPS siteverify, default" and
+  "secret" must be ok, with the real secret ("accepted by Cloudflare"). Other failed probe checks (e.g. IPv6) are
+  only listed in the detail. On staging the search page must have no site key and the status must say "off": a key,
+  "on" or a half-done setup ("off (no …)") means a Turnstile setting is still on the staging Space. On a failure,
+  see README-DEV, "Cloudflare Turnstile". "Probe running: not finished" means the probe has not finished: run the
+  script again once.
 - `--ask` asks the AI search one question as the admin, which skips Turnstile and the rate limit; the daily budget
   still applies. It costs a few cents of Claude credits, which the user allows for smoke testing. The answer must
   end with `answer`, `addons`, `done` and show at least one card; the detail gives the number of cards and how many

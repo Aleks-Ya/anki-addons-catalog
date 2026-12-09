@@ -8,6 +8,7 @@ import time
 import uuid
 from collections.abc import Awaitable, Callable
 from functools import partial
+from typing import Any
 
 import httpx
 from starlette.requests import Request
@@ -47,6 +48,15 @@ async def connect(address: str) -> None:
 
 
 FORWARDED_FOR = "x-forwarded-for"
+
+
+def turnstile_state(site_key: str | None, secret: str | None) -> str:
+    """"on", "off", or "off (no <the missing setting>)" when only one of the two settings is set."""
+    if site_key and secret:
+        return "on"
+    if site_key or secret:
+        return f"off (no {'ANKI_CATALOG_TURNSTILE_SECRET' if site_key else 'ANKI_CATALOG_TURNSTILE_SITE_KEY'})"
+    return "off"
 
 
 class ClientIp:
@@ -92,13 +102,22 @@ class HumanCheck:
                  pass_ttl_seconds: int, transport: httpx.AsyncBaseTransport | None = None,
                  family_transport: Callable[[str], httpx.AsyncBaseTransport] = family_transport) -> None:
         self._secret = secret or None  # an empty Space secret is no secret
+        self.state = turnstile_state(site_key or None, self._secret)
         self.site_key = site_key if self._secret else None
+        self.session_secret = bool(session_secret)
         self._transport = transport  # for tests
         self._family_transport = family_transport
         self._key = (session_secret or secrets.token_hex(32)).encode()
         self._ttl = pass_ttl_seconds
         self._probe_task: asyncio.Task[None] | None = None
         self._last_probe = float("-inf")
+        self.probe_results: dict[str, dict[str, Any]] = {}  # the last probe's checks: ok, seconds, detail
+
+    @property
+    def probe_state(self) -> str:
+        if self._probe_task is None:
+            return "not run"
+        return "done" if self._probe_task.done() else "running"
 
     @property
     def enabled(self) -> bool:
@@ -177,12 +196,15 @@ class HumanCheck:
         """Log whether the app can reach Cloudflare siteverify: DNS, TCP to each address, HTTPS over IPv4, IPv6 and
         the default route, another Cloudflare site, and whether Cloudflare accepts the secret. One `Turnstile probe:`
         line per check; it never raises. The HTTPS checks send Cloudflare's test secret; only the secret check sends
-        the real one, with a dummy token."""
+        the real one, with a dummy token. The results are kept in `probe_results` as well, for /admin/status."""
+        self.probe_results = {}
         try:
             addresses = await asyncio.wait_for(resolve(SITEVERIFY_HOST), PROBE_TIMEOUT_SECONDS)
             log.info("Turnstile probe: DNS %s: %s", SITEVERIFY_HOST, ", ".join(addresses))
+            self.probe_results["DNS"] = {"ok": True, "seconds": None, "detail": ", ".join(addresses)}
         except Exception as e:  # noqa: BLE001 - a diagnostic logs every error
             log.warning("Turnstile probe: DNS %s failed: %r", SITEVERIFY_HOST, e)
+            self.probe_results["DNS"] = {"ok": False, "seconds": None, "detail": repr(e)}
             addresses = []
         checks: list[tuple[str, Callable[[], Awaitable[str]]]] = [
             *((f"TCP {address}:443", partial(self._probe_tcp, address)) for address in addresses),
@@ -194,14 +216,17 @@ class HumanCheck:
         ]
         await asyncio.gather(*(self._timed(name, check) for name, check in checks))
 
-    @staticmethod
-    async def _timed(name: str, check: Callable[[], Awaitable[str]]) -> None:
+    async def _timed(self, name: str, check: Callable[[], Awaitable[str]]) -> None:
         started = time.monotonic()
         try:
             detail = await asyncio.wait_for(check(), PROBE_TIMEOUT_SECONDS)
-            log.info("Turnstile probe: %s ok in %.2f s%s", name, time.monotonic() - started, detail)
+            seconds = time.monotonic() - started
+            log.info("Turnstile probe: %s ok in %.2f s%s", name, seconds, detail)
+            self.probe_results[name] = {"ok": True, "seconds": round(seconds, 2), "detail": detail.removeprefix(": ")}
         except Exception as e:  # noqa: BLE001 - a diagnostic logs every error
-            log.warning("Turnstile probe: %s failed after %.1f s: %r", name, time.monotonic() - started, e)
+            seconds = time.monotonic() - started
+            log.warning("Turnstile probe: %s failed after %.1f s: %r", name, seconds, e)
+            self.probe_results[name] = {"ok": False, "seconds": round(seconds, 1), "detail": repr(e)}
 
     @staticmethod
     async def _probe_tcp(address: str) -> str:

@@ -68,6 +68,13 @@ async def test_probe_logs_each_check(monkeypatch: pytest.MonkeyPatch, caplog: py
     assert lines["secret"] == ("INFO", lines["secret"][1]) and "a test secret" in lines["secret"][1]
     assert {form["secret"] for form in sent} == {PROBE_TEST_SECRET, "the-real-secret"}  # the real one only to check it
     assert "the-real-secret" not in caplog.text
+    results = human.probe_results
+    assert results["DNS"] == {"ok": True, "seconds": None, "detail": f"{V6}, {V4}"}
+    assert results["HTTPS siteverify, default"]["ok"] and results["HTTPS siteverify, IPv4"]["detail"] == (
+        "HTTP 200, success True")
+    assert not results["HTTPS siteverify, IPv6"]["ok"] and "ConnectTimeout" in results["HTTPS siteverify, IPv6"]["detail"]
+    assert results["secret"]["ok"] and "a test secret" in results["secret"]["detail"]
+    assert "the-real-secret" not in str(results)
 
 
 async def test_probe_never_raises(monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture) -> None:
@@ -77,6 +84,7 @@ async def test_probe_never_raises(monkeypatch: pytest.MonkeyPatch, caplog: pytes
     lines = probe_lines(caplog)
     assert lines["DNS challenges.cloudflare.com"][0] == "WARNING" and not any(n.startswith("TCP") for n in lines)
     assert "HTTPS siteverify, IPv4" in lines
+    assert not human.probe_results["DNS"]["ok"] and "Name or service not known" in human.probe_results["DNS"]["detail"]
 
 
 @pytest.mark.parametrize(("answer", "level", "text"), [
@@ -154,3 +162,25 @@ def test_client_ip_describe() -> None:
     assert security.ClientIp(" ").describe() == "TCP peer address"
     with pytest.raises(ValueError, match="at least 1"):
         security.ClientIp(hops=0)
+
+
+@pytest.mark.parametrize(("site_key", "secret", "state"), [
+    ("0x4", "sec", "on"),
+    ("0x4", None, "off (no ANKI_CATALOG_TURNSTILE_SECRET)"),
+    ("0x4", "", "off (no ANKI_CATALOG_TURNSTILE_SECRET)"),
+    (None, "sec", "off (no ANKI_CATALOG_TURNSTILE_SITE_KEY)"),
+    (None, None, "off"),
+])
+def test_turnstile_state(site_key: str | None, secret: str | None, state: str) -> None:
+    human = HumanCheck(site_key, secret, None, 3600)
+    assert human.state == state and not human.session_secret
+    assert HumanCheck(site_key, secret, "s", 3600).session_secret
+
+
+async def test_probe_state(monkeypatch: pytest.MonkeyPatch) -> None:
+    human, _ = prober(monkeypatch)
+    assert human.probe_state == "not run"
+    task = human.start_probe()
+    assert task is not None and human.probe_state == "running"
+    await task
+    assert human.probe_state == "done" and human.probe_results

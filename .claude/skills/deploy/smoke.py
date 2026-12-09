@@ -8,10 +8,11 @@ and exits 0 when all pass, 1 otherwise.
 --page also checks a page the deployed commit changed: it must return 200 and, with `=<text>`, contain the text.
 A --page path may have a query: the text starts at the "=" after the last parameter's value, e.g.
 --page "/search?q=kanji=Ask the AI".
-Turnstile must be as the target sets it (`space.py`). On production it is on with the real keys: the search page has
-the real site key, and the run log since the last start says "Turnstile: on" and has the probe lines of siteverify and
-of the secret. With Cloudflare's test keys, which pass every token, /api/verify must also issue a pass for a dummy
-token. On staging it is off: the search page has no site key, and the log says "Turnstile: off".
+The MCP server and Turnstile checks read /admin/status as the admin, not a host's log. The MCP server must run
+in-process. Turnstile must be as the target sets it (`space.py`). On production it is on with the real keys: the
+search page has the real site key, and the status says "on" with the probe checks of siteverify and of the secret
+done and ok. With Cloudflare's test keys, which pass every token, /api/verify must also issue a pass for a dummy
+token. On staging it is off: the search page has no site key, and the status says "off".
 --ask asks the AI search one question as the admin, which skips Turnstile and the rate limit (the daily budget still
 applies). It costs a few cents of Claude credits.
 """
@@ -20,7 +21,6 @@ import base64
 import ipaddress
 import json
 import re
-import subprocess
 import sys
 import tomllib
 import urllib.error
@@ -36,7 +36,6 @@ FAKE_IP = "203.0.113.7"  # a documentation address, sent as X-Forwarded-For: the
 TURNSTILE_REQUIRED = ("HTTPS siteverify, default", "secret")  # the probe checks that decide whether Turnstile works
 Check = tuple[bool, str]
 _SITE_KEY = re.compile(r'data-site-key="([^"]*)"')
-_PROBE = re.compile(r"(?P<name>.+?) (?P<result>ok in|failed after) ")
 # A path with an optional query whose values hold no "=", then an optional "=<text>".
 _PAGE = re.compile(r"(?P<path>[^?=]*(\?[^=&]*=[^=&]*(&[^=&]*=[^=&]*)*)?)(=(?P<text>.*))?", re.DOTALL)
 
@@ -98,21 +97,28 @@ def about(status: int, body: str, version: str | None) -> Check:
     return True, f"shows v{version}"
 
 
-def since_last_start(lines: list[str]) -> list[str]:
-    starts = [i for i, line in enumerate(lines) if line.startswith("===== Application Startup")]
-    return lines[starts[-1]:] if starts else lines
+def status_json(status: int, body: str) -> tuple[dict[str, Any] | None, str]:
+    """The /admin/status answer, or None and why not."""
+    if status == 404:
+        return None, "HTTP 404: no /admin/status (a version before it?) or no ANKI_CATALOG_ADMIN_TOKEN on the Space"
+    try:
+        data = json.loads(body)
+    except ValueError:
+        data = None
+    if status != 200 or not isinstance(data, dict):
+        return None, f"HTTP {status}: {body[:200]}"
+    return data, ""
 
 
-def mcp_log(lines: list[str]) -> Check:
-    """Checks the run log since the last start: the MCP server must run in-process."""
-    lines = since_last_start(lines)
-    server = next((line.split("MCP server: ", 1)[1] for line in lines if "MCP server: " in line), None)
-    notes = ["dataset loaded" if any("Dataset loaded" in line for line in lines) else "dataset not loaded yet"]
-    unavailable = sum("Catalog unavailable" in line for line in lines)
-    if unavailable:
-        notes.append(f"{unavailable} 'Catalog unavailable' warnings")
+def mcp_status(data: dict[str, Any]) -> Check:
+    """Checks /admin/status: the MCP server must run in-process."""
+    mcp = data.get("mcp") or {}
+    server = mcp.get("server")
+    notes = [f"dataset {mcp['dataset']}" if mcp.get("dataset") else "dataset not loaded"]
+    if mcp.get("catalog_unavailable"):
+        notes.append(f"{mcp['catalog_unavailable']} 'Catalog unavailable' warnings")
     if server is None:
-        return False, "no 'MCP server:' line in the log since the last start"
+        return False, f"no MCP server in /admin/status: {data}"
     if server != "in-process":
         return False, f"remote MCP server {server}: the Space variable ANKI_CATALOG_MCP_URL is set"
     return True, ", ".join(["in-process", *notes])
@@ -135,35 +141,34 @@ def site_key(status: int, body: str, turnstile: str) -> Check:
     return True, key
 
 
-def turnstile_log(lines: list[str], turnstile: str) -> Check:
-    """Checks the run log since the last start against the `turnstile` mode. "off": the log says so, without a
-    warning about a half-done setup. "real" or "test": Turnstile is on, siteverify is reachable and Cloudflare accepts
-    the secret (a test secret only for "test"). Other failed probe checks are only reported."""
-    lines = since_last_start(lines)
-    state = next((line.split("Turnstile: ", 1)[1] for line in lines if "Turnstile: " in line), None)
+def turnstile_status(data: dict[str, Any], turnstile: str) -> Check:
+    """Checks /admin/status against the `turnstile` mode. "off": the state is exactly "off", not a half-done setup.
+    "real" or "test": Turnstile is on, the probe has finished, siteverify is reachable and Cloudflare accepts the
+    secret (a test secret only for "test"). Other failed probe checks are only reported."""
+    info = data.get("turnstile") or {}
+    state = info.get("state")
     if state is None:
-        return False, "no 'Turnstile:' line in the log since the last start"
+        return False, f"no Turnstile state in /admin/status: {data}"
     if turnstile == "off":
         return (True, "off") if state == "off" else (False, f"Turnstile {state}, expected off")
-    if not state.startswith("on"):
+    if state != "on":
         return False, f"Turnstile {state}"
-    probes = {}
-    for line in lines:
-        match = _PROBE.match(line.partition("Turnstile probe: ")[2])
-        if match:
-            probes[match["name"]] = (match["result"] == "ok in", line.partition("Turnstile probe: ")[2])
+    probe = info.get("probe") or {}
+    if probe.get("state") != "done":
+        return False, f"probe {probe.get('state')}: not finished, run the script again once"
+    checks = probe.get("checks") or {}
     for name in TURNSTILE_REQUIRED:
-        if name not in probes:
-            return False, f"no 'Turnstile probe: {name}' line yet"
-        if not probes[name][0]:
-            return False, probes[name][1]
-    secret = probes["secret"][1]
+        if name not in checks:
+            return False, f"no probe check '{name}'"
+        if not checks[name].get("ok"):
+            return False, f"{name} failed after {checks[name].get('seconds')} s: {checks[name].get('detail')}"
+    secret = checks["secret"].get("detail", "")
     test = turnstile == "test"
     if ("test secret" in secret) != test:
-        return False, f"{secret}, expected {'a test secret' if test else 'the real secret'}"
+        return False, f"secret: {secret}, expected {'a test secret' if test else 'the real secret'}"
     notes = ["on", "siteverify reachable", "test secret" if test else "secret accepted"]
-    notes += [f"{name} failed" for name, (ok, _) in probes.items() if not ok]
-    if any("No ANKI_CATALOG_SESSION_SECRET" in line for line in lines):
+    notes += [f"{name} failed" for name, check in checks.items() if not check.get("ok")]
+    if not info.get("session_secret"):
         notes.append("no ANKI_CATALOG_SESSION_SECRET")
     return True, ", ".join(notes)
 
@@ -226,12 +231,6 @@ def env_value(text: str, name: str) -> str | None:
     return None
 
 
-def run_log(space: str) -> list[str]:
-    result = subprocess.run(["uv", "run", "hf", "spaces", "logs", space],
-                            capture_output=True, text=True, timeout=120, check=True)
-    return result.stdout.splitlines()
-
-
 def checks(sha: str, space: Target, pages: list[str], question: str | None) -> list[tuple[str, Check]]:
     headers = {}
     if space.private:
@@ -254,12 +253,15 @@ def checks(sha: str, space: Target, pages: list[str], question: str | None) -> l
     ]
     mcp = locked_version(git("show", f"{sha}:uv.lock"))
     results.append((f"about: anki-addons-mcp {mcp}", about(*get("/about"), mcp)))
-    try:
-        lines = run_log(space.space)
-        results += [("MCP server log", mcp_log(lines)), ("Turnstile log", turnstile_log(lines, space.turnstile))]
-    except (subprocess.SubprocessError, OSError) as e:
-        results.append(("run log", (False, f"cannot read the run log: {e}")))
     login = admin_login(space)
+    if login:
+        data, problem = status_json(*fetch(space.site + "/admin/status", headers | login))
+        if data is None:
+            results += [("MCP server", (False, problem)), ("Turnstile", (False, problem))]
+        else:
+            results += [("MCP server", mcp_status(data)), ("Turnstile", turnstile_status(data, space.turnstile))]
+    else:
+        results.append(("status", (False, f"no {space.admin_token_var} in .env")))
     for name, base in (("client IP", space.site), ("domain client IP", space.domain)):
         if base and login:
             fake = {"X-Forwarded-For": FAKE_IP}

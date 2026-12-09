@@ -18,7 +18,7 @@ from anki_addons_catalog.application.usage import AI_COST_USD, MEMORY, UsageStat
 from anki_addons_catalog.config import Settings
 from anki_addons_catalog.domain.ports import CatalogPort, LlmPort
 from anki_addons_catalog.interface.web.app import WebContext, create_web_app
-from anki_addons_catalog.interface.web.security import ClientIp, HumanCheck
+from anki_addons_catalog.interface.web.security import ClientIp, HumanCheck, turnstile_state
 
 log = logging.getLogger(__name__)
 
@@ -70,26 +70,35 @@ def create_usage(settings: Settings) -> UsageStats:
 
 def log_turnstile(site_key: str | None, secret: str | None, session_secret: str | None) -> None:
     """One `Turnstile:` line on whether the human check is on, with a warning for a half-done configuration."""
-    if site_key and secret:
+    state = turnstile_state(site_key, secret)
+    if state == "on":
         log.info("Turnstile: on (site key %s)", site_key)
         if not session_secret:
             log.warning("No ANKI_CATALOG_SESSION_SECRET: every restart makes the Turnstile passes invalid")
-    elif site_key or secret:
-        missing = "ANKI_CATALOG_TURNSTILE_SECRET" if site_key else "ANKI_CATALOG_TURNSTILE_SITE_KEY"
-        log.warning("Turnstile: off (no %s)", missing)
-    else:
+    elif state == "off":
         log.info("Turnstile: off")
+    else:
+        log.warning("Turnstile: %s", state)
+
+
+def usage_storage(usage: UsageStats) -> str:
+    """Where the usage statistics are kept, for the startup log and /admin/status."""
+    return f"saved to {usage.backup}" if usage.backup else usage.path if usage.persistent else \
+        "in memory (reset on restart)"
 
 
 def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmPort | None = None) -> FastAPI:
     mcp = None
+    mcp_server = "given"  # a catalog passed in, by tests
     if catalog is None and settings.mcp_url:
         headers = mcp_auth_headers(settings.mcp_url, _secret(settings.hf_token))
         log.info("MCP server: %s, %s", settings.mcp_url,
                  f"authenticated with HF_TOKEN ({next(iter(headers))})" if headers else "anonymous")
         mcp = McpCatalog(settings.mcp_url, settings.mcp_timeout_seconds, headers=headers)
+        mcp_server = settings.mcp_url
     elif catalog is None:
         log.info("MCP server: in-process")
+        mcp_server = "in-process"
         mcp = McpCatalog(create_mcp_server(settings), settings.mcp_timeout_seconds)
     port: CatalogPort = catalog or mcp  # type: ignore[assignment]
     catalog_service = CatalogService(port, settings.mcp_cache_ttl_seconds)
@@ -98,8 +107,7 @@ def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmP
     log.info("Claude model: %s ($%g/$%g per MTok, effort %s, fallbacks %s)", settings.model, pricing.input_per_mtok,
              pricing.output_per_mtok, settings.effort, "on" if settings.fallbacks_enabled and profile.fallbacks else "off")
     usage = create_usage(settings)
-    log.info("Usage statistics: %s", f"saved to {usage.backup}" if usage.backup else
-             usage.path if usage.persistent else "in memory (reset on restart)")
+    log.info("Usage statistics: %s", usage_storage(usage))
     budget = Budget(settings.daily_budget_usd, settings.monthly_budget_usd, pricing,
                     spent_today=usage.today(AI_COST_USD), spent_this_month=usage.this_month(AI_COST_USD))
     ask = AskService(port, llm or create_llm(settings), budget,
@@ -118,7 +126,8 @@ def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmP
                      usage=usage, admin_token=_secret(settings.admin_token),
                      daily_budget_usd=settings.daily_budget_usd,
                      monthly_budget_usd=settings.monthly_budget_usd, usage_save_seconds=settings.usage_save_seconds,
-                     client_ip=client_ip, commit=settings.commit)
+                     client_ip=client_ip, commit=settings.commit, mcp_server=mcp_server, model=settings.model,
+                     usage_storage=usage_storage(usage))
 
     async def close() -> None:
         try:

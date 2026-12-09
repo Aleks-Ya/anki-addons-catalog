@@ -7,6 +7,7 @@ import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Annotated, Any
 from urllib.parse import quote, urlencode
@@ -93,6 +94,10 @@ class WebContext:
     usage_save_seconds: int = 0
     client_ip: ClientIp = field(default_factory=ClientIp)
     commit: str | None = None
+    mcp_server: str = "given"  # "in-process", the URL of a remote MCP server, or "given" (tests)
+    model: str | None = None
+    usage_storage: str = ""
+    catalog_unavailable: int = 0  # the "Catalog unavailable" pages since the start, for /admin/status
 
 
 def _static_hashes() -> dict[str, str]:
@@ -137,6 +142,7 @@ def _usage_row(c: dict[str, float]) -> dict[str, float]:
 
 
 def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
+    started_at = datetime.now(UTC).isoformat(timespec="seconds")
     templates = Jinja2Templates(directory=HERE / "templates")
     templates.env.filters["markdown"] = render_markdown
     templates.env.filters["readme"] = render_readme
@@ -255,6 +261,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
     @app.exception_handler(CatalogUnavailable)
     async def catalog_unavailable(request: Request, exc: CatalogUnavailable) -> HTMLResponse:
         log.warning("Catalog unavailable: %s", exc)
+        ctx.catalog_unavailable += 1
         return await page(request, "error.html", 503, title="Catalog temporarily unavailable",
                     message="The addon catalog is temporarily unavailable. Please reload the page in a minute.")
 
@@ -500,6 +507,19 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
                     spent_today=ctx.usage.today(u.AI_COST_USD), daily_budget=ctx.daily_budget_usd,
                     spent_month=ctx.usage.this_month(u.AI_COST_USD), monthly_budget=ctx.monthly_budget_usd,
                     paused_until=ctx.ask.budget.resumes_on())
+
+    @app.get("/admin/status", dependencies=[Depends(require_admin)])
+    async def admin_status() -> dict[str, Any]:
+        """What the app runs with, for scripts such as the /deploy smoke test, which then need no host's log API."""
+        human = ctx.human
+        return {
+            "version": __version__, "commit": ctx.commit, "started_at": started_at, "model": ctx.model,
+            "usage": ctx.usage_storage,
+            "mcp": {"server": ctx.mcp_server, "dataset": await dataset_date(),
+                    "catalog_unavailable": ctx.catalog_unavailable},
+            "turnstile": {"state": human.state, "site_key": human.site_key, "session_secret": human.session_secret,
+                          "probe": {"state": human.probe_state, "checks": human.probe_results}},
+        }
 
     @app.get("/admin/client-ip", dependencies=[Depends(require_admin)])
     async def admin_client_ip(request: Request) -> dict[str, Any]:
