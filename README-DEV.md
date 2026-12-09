@@ -196,7 +196,10 @@ one. Any other model ID also works when all four `ANKI_CATALOG_PRICE_*_PER_MTOK`
 
 `/admin/usage` shows keyword searches, AI questions by outcome (answered, cached, failed, blocked), AI spend and
 page views per UTC day. It asks for a login: any user name, password `ANKI_CATALOG_ADMIN_TOKEN`; without that
-secret the page is off. The same login lets scripts ask the AI search without Turnstile, e.g. the `/deploy` smoke
+secret the page is off. With the same login, `/admin/status` returns as JSON what the app runs with: version,
+commit, start time, model, usage storage, the MCP server and dataset date, the number of "Catalog unavailable"
+pages since the start, and the Turnstile state with the last probe's results. The `/deploy` smoke test reads it, so
+it needs no access to a host's logs. The same login lets scripts ask the AI search without Turnstile, e.g. the `/deploy` smoke
 test:
 
 ```bash
@@ -286,7 +289,7 @@ every 10 minutes). It logs one `Turnstile probe:` line per check: DNS, TCP to ea
 `challenges.cloudflare.com`, siteverify over the default route, IPv4 and IPv6 (with Cloudflare's test secret), and
 `https://www.cloudflare.com/`. The `secret` check sends the real secret with a dummy token: `accepted by Cloudflare`
 means the secret is right, a `Cloudflare rejected ANKI_CATALOG_TURNSTILE_SECRET` warning means it is wrong. The
-`/deploy` smoke test checks these lines.
+results of the last probe are also on `/admin/status`, where the `/deploy` smoke test reads them.
 
 ### MCP server
 
