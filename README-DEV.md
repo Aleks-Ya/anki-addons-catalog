@@ -219,6 +219,15 @@ it is restored from `/data/usage.sqlite3` on start and written back as a whole e
 replaced. The daily and monthly budgets resume from the restored counters. Without a volume the counters reset on restart. The
 startup log says "Usage statistics: saved to /data/usage.sqlite3".
 
+On another host:
+- A real disk volume: set `ANKI_CATALOG_USAGE_DB=<volume>/usage.sqlite3`. SQLite writes to the file in place, so a
+  crash loses nothing. The startup log says "Usage statistics: <volume>/usage.sqlite3".
+- A volume that cannot update a file in place, like HF's bucket: set `ANKI_CATALOG_DATA_DIR` to its mount path. When
+  the setting is given but the path is not a writable directory, the startup log has a warning, and the counters
+  reset on restart.
+- To keep the counters, copy `usage.sqlite3` from the bucket to the new volume. The saved file is a normal SQLite
+  database, so `ANKI_CATALOG_USAGE_DB` can point to it.
+
 ### Custom domain (www.anki-addons-catalog.com)
 
 HuggingFace serves a Space on a subdomain only, so the site lives at `www.anki-addons-catalog.com` and the apex

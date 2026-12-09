@@ -2,6 +2,8 @@ import sqlite3
 from datetime import UTC, date, datetime, timedelta
 from pathlib import Path
 
+import pytest
+
 from anki_addons_catalog.application.usage import AI_COST_USD, KEYWORD_SEARCH, QuestionRecord, UsageStats
 from anki_addons_catalog.bootstrap import create_usage
 from anki_addons_catalog.config import Settings
@@ -70,14 +72,43 @@ def test_damaged_backup_starts_empty(tmp_path: Path) -> None:
     assert UsageStats(backup=str(backup)).today(KEYWORD_SEARCH) == 1
 
 
-def test_create_usage_prefers_setting_then_mounted_volume(tmp_path: Path) -> None:
-    settings = Settings(_env_file=None)  # type: ignore[call-arg]
-    mounted = create_usage(settings, storage=tmp_path)
+def settings(**values: object) -> Settings:
+    return Settings(_env_file=None, **values)  # type: ignore[call-arg, arg-type]
+
+
+def test_create_usage_prefers_setting_then_mounted_volume(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    mounted = create_usage(settings(data_dir=str(tmp_path)))
     assert mounted.path == ":memory:" and mounted.backup == str(tmp_path / "usage.sqlite3")
-    assert not create_usage(settings, storage=tmp_path / "missing").persistent
     file_db = str(tmp_path / "x.db")
-    explicit = create_usage(Settings(_env_file=None, usage_db=file_db), storage=tmp_path)  # type: ignore[call-arg]
+    explicit = create_usage(settings(usage_db=file_db, data_dir=str(tmp_path)))
     assert explicit.path == file_db and explicit.backup is None
+    assert not create_usage(settings(data_dir="")).persistent
+    assert not caplog.records
+    assert not create_usage(settings(data_dir=str(tmp_path / "missing"))).persistent
+    assert "is not a writable directory" in caplog.text
+
+
+def test_missing_default_data_dir_is_silent(caplog: pytest.LogCaptureFixture, tmp_path: Path) -> None:
+    defaults = settings()
+    assert "data_dir" not in defaults.model_fields_set
+    object.__setattr__(defaults, "data_dir", str(tmp_path / "missing"))  # as if the default were missing here
+    assert not create_usage(defaults).persistent
+    assert not caplog.records
+
+
+def test_backup_opens_in_file_mode(tmp_path: Path) -> None:
+    """The backup file of an object-store mount is a normal SQLite database: a host with a real disk can use it as
+    ANKI_CATALOG_USAGE_DB."""
+    path = str(tmp_path / "usage.sqlite3")
+    backup = UsageStats(backup=path)
+    backup.add(KEYWORD_SEARCH, 2)
+    backup.record_question(QuestionRecord("kanji", outcome="answered", model="claude-haiku-5-5"))
+    backup.close()
+    file = UsageStats(path)
+    assert file.today(KEYWORD_SEARCH) == 2 and [q["query"] for q in file.questions()] == ["kanji"]
+    file.add(KEYWORD_SEARCH)
+    file.close()
+    assert UsageStats(path).today(KEYWORD_SEARCH) == 3
 
 
 def test_backup_without_the_model_column_gets_it(tmp_path: Path) -> None:
