@@ -1,0 +1,102 @@
+// "Addon ID or title" field of the Browse page: suggests addons by the start of their id or by title words, as a
+// list of links below the field (an ARIA combobox). Enter without a chosen suggestion submits the form to /find,
+// which opens an addon by id, AnkiWeb link or exact title, or else lists the addons with those words.
+(() => {
+  const form = document.querySelector("form.find-addon");
+  if (!form) return;
+  const input = form.elements.addon;
+  const list = document.getElementById(input.getAttribute("aria-controls"));
+  const cache = new Map();  // typed text -> suggestions
+  let timer = 0;
+  let latest = "";  // the text of the newest request: an older, slower answer is dropped
+  let active = -1;  // index of the option chosen with the arrow keys
+
+  const options = () => [...list.children];
+
+  const setActive = (index) => {
+    const all = options();
+    active = index;
+    all.forEach((option, i) => option.classList.toggle("active", i === index));
+    if (index >= 0) {
+      input.setAttribute("aria-activedescendant", all[index].id);
+      all[index].scrollIntoView({ block: "nearest" });
+    } else {
+      input.removeAttribute("aria-activedescendant");
+    }
+  };
+
+  const close = () => {
+    list.hidden = true;
+    input.setAttribute("aria-expanded", "false");
+    setActive(-1);
+  };
+
+  const show = (suggestions) => {
+    list.replaceChildren(...suggestions.map(({ id, title }, i) => {
+      const option = document.createElement("li");
+      option.id = "f-find-option-" + i;
+      option.setAttribute("role", "option");
+      const link = document.createElement("a");
+      link.href = "/addon/" + id;
+      link.tabIndex = -1;
+      const number = document.createElement("small");
+      number.textContent = id;
+      link.append(title + " ", number);
+      option.append(link);
+      return option;
+    }));
+    setActive(-1);
+    if (!suggestions.length) { close(); return; }
+    list.hidden = false;
+    input.setAttribute("aria-expanded", "true");
+  };
+
+  const suggest = async (text) => {
+    latest = text;
+    if (!cache.has(text)) {
+      try {
+        const response = await fetch("/api/suggest?q=" + encodeURIComponent(text));
+        cache.set(text, response.ok ? await response.json() : []);
+      } catch {
+        return;  // offline: keep the list as it is
+      }
+    }
+    if (text === latest && document.activeElement === input) show(cache.get(text));
+  };
+
+  input.addEventListener("input", () => {
+    clearTimeout(timer);
+    const text = input.value.trim();
+    if (!text) { latest = ""; close(); return; }
+    timer = setTimeout(() => suggest(text), 150);
+  });
+
+  input.addEventListener("keydown", (e) => {
+    const count = options().length;
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!count) return;
+      e.preventDefault();
+      if (list.hidden) { list.hidden = false; input.setAttribute("aria-expanded", "true"); }
+      const step = e.key === "ArrowDown" ? 1 : -1;
+      // Positions 0..count, where 0 is the field itself: past either end goes back to the field.
+      setActive((active + 1 + step + count + 1) % (count + 1) - 1);
+    } else if (e.key === "Enter" && !e.isComposing && !list.hidden && active >= 0) {
+      e.preventDefault();
+      location.href = options()[active].querySelector("a").href;
+    } else if (e.key === "Escape" && !list.hidden) {
+      e.preventDefault();  // a search field would also clear its text
+      close();
+    }
+  });
+
+  // A click on a suggestion must not blur the field first, or the list closes before the click lands.
+  list.addEventListener("mousedown", (e) => e.preventDefault());
+  input.addEventListener("blur", close);
+  input.addEventListener("focus", () => {
+    if (latest && input.value.trim() === latest && cache.has(latest)) show(cache.get(latest));
+  });
+
+  form.addEventListener("submit", (e) => {
+    if (!input.value.trim()) e.preventDefault();
+  });
+})();

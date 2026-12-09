@@ -10,6 +10,7 @@ TOP_METRICS = {
     "rating": "Highest rated", "likes": "Most liked", "stars": "Most GitHub stars",
     "forum_posts": "Most discussed on the Anki Forum", "recently_updated": "Recently updated",
 }
+MIN_TITLE_CHARS = 2  # shorter text matches too many titles to help
 NONE_GROUP = "(none)"  # get_statistics' group of addons without a value
 STAT_GROUPS = ["license", "primary_language", "package_language", "description_language", "anki_version", "update_year", "ai_tag"]
 __all__ = ["OBSOLETE_TAG", "TOP_METRICS", "CatalogService"]
@@ -169,9 +170,23 @@ class CatalogService:
         """Every addon id of the latest snapshot, for the sitemap."""
         return [a["id"] for a in await self.addon_index()]
 
-    async def complete_addon_id(self, prefix: str, limit: int = 10) -> list[dict[str, Any]]:
-        """The addons whose id starts with the digits of `prefix`, best rated first; none for a prefix without digits."""
-        digits = "".join(c for c in prefix if c.isdigit())
-        if not digits:
+    async def suggest_addons(self, text: str, limit: int = 10) -> list[dict[str, Any]]:
+        """Suggestions for what a visitor typed: digits match the start of an addon id; words match titles that
+        contain all of them, ignoring case, the exact title first. Best rated first; none for text shorter than
+        MIN_TITLE_CHARS."""
+        text = text.strip()
+        if text.isdecimal():
+            return [a for a in await self.addon_index() if str(a["id"]).startswith(text)][:limit]
+        if len(text) < MIN_TITLE_CHARS:
             return []
-        return [a for a in await self.addon_index() if str(a["id"]).startswith(digits)][:limit]
+        wanted = text.casefold()
+        words = wanted.split()
+        found = [a for a in await self.addon_index() if all(w in a["title"].casefold() for w in words)]
+        found.sort(key=lambda a: a["title"].casefold() != wanted)  # stable: keeps the rating order otherwise
+        return found[:limit]
+
+    async def addon_by_title(self, title: str) -> int | None:
+        """The id of the only addon with this title, ignoring case; None for no addon or several (copies)."""
+        wanted = title.strip().casefold()
+        ids = [a["id"] for a in await self.addon_index() if a["title"].casefold() == wanted]
+        return ids[0] if len(ids) == 1 else None

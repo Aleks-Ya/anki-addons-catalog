@@ -1,11 +1,13 @@
 <div class="sidebar">
 {% if not q %}
-<form class="addon-id" action="/addon-id" method="get" role="search">
-  <label for="f-id">Addon ID
-    <input id="f-id" type="search" name="id" list="addon-ids" inputmode="numeric" autocomplete="off"
-           maxlength="200" placeholder="e.g. 1771074083">
-  </label>
-  <datalist id="addon-ids"></datalist>
+<form class="find-addon" action="/find" method="get" role="search">
+  <label for="f-find">Addon ID or title</label>
+  <div class="combo">
+    <input id="f-find" type="search" name="addon" maxlength="200" autocomplete="off"
+           placeholder="e.g. 1771074083 or heatmap" role="combobox" aria-autocomplete="list"
+           aria-expanded="false" aria-controls="f-find-list">
+    <ul id="f-find-list" role="listbox" aria-label="Suggested addons" hidden></ul>
+  </div>
 </form>
 {% endif %}
 <details class="filters" open>

@@ -32,7 +32,15 @@ from anki_addons_catalog.application.catalog import OBSOLETE_TAG, TOP_METRICS, C
 from anki_addons_catalog.application.limits import RateLimiter
 from anki_addons_catalog.application.usage import UsageStats
 from anki_addons_catalog.domain.errors import CatalogUnavailable, ToolFailed
-from anki_addons_catalog.domain.models import MIN_RATINGS, SORTS, AddonCard, AnswerEvent, SearchFilters, ai_use_reasons
+from anki_addons_catalog.domain.models import (
+    MAX_KEYWORD_CHARS,
+    MIN_RATINGS,
+    SORTS,
+    AddonCard,
+    AnswerEvent,
+    SearchFilters,
+    ai_use_reasons,
+)
 from anki_addons_catalog.domain.ports import CatalogPort
 from anki_addons_catalog.interface.web.rendering import (
     best_values,
@@ -62,7 +70,7 @@ TAG_PAGE = 30
 SEARCH_PAGE = 30
 SIMILAR_PAGE = 12
 MAX_RELATED = 10  # linked copies or addons of the same repo on an addon page
-ID_SUGGESTIONS = 10
+SUGGESTIONS = 10
 ANKIWEB_LINK = re.compile(r"/shared/info/(\d+)")
 
 
@@ -354,19 +362,29 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
         return stream(events())
 
-    @app.get("/api/addon-ids")
-    async def addon_ids(prefix: str = "") -> JSONResponse:
-        """Suggestions for the addon id field: the addons whose id starts with the typed digits."""
+    @app.get("/api/suggest")
+    async def suggest(q: str = "") -> JSONResponse:
+        """Suggestions for the "Addon ID or title" field: addons by the start of their id or by title words."""
         try:
-            return JSONResponse(await ctx.catalog.complete_addon_id(prefix[:20], ID_SUGGESTIONS))
+            return JSONResponse(await ctx.catalog.suggest_addons(q[:MAX_KEYWORD_CHARS], SUGGESTIONS))
         except (CatalogUnavailable, ToolFailed):
             return JSONResponse([])  # the field still works without suggestions
 
-    @app.get("/addon-id")
-    async def addon_by_id(id: str = "") -> RedirectResponse:
-        """The addon id field without JavaScript, or with a pasted AnkiWeb link."""
-        addon_id = parse_addon_id(id[:200])
-        return RedirectResponse(f"/addon/{addon_id}" if addon_id is not None else "/search", status_code=303)
+    @app.get("/find")
+    async def find(addon: str = "") -> RedirectResponse:
+        """The "Addon ID or title" field without a picked suggestion: an id, an AnkiWeb link or a unique title opens
+        the addon; other words list the addons that contain them."""
+        text = addon.strip()[:200]
+        addon_id = parse_addon_id(text)
+        if addon_id is None and text:
+            try:
+                addon_id = await ctx.catalog.addon_by_title(text)
+            except (CatalogUnavailable, ToolFailed):
+                addon_id = None  # the keyword results still work
+        if addon_id is not None:
+            return RedirectResponse(f"/addon/{addon_id}", status_code=303)
+        keywords = " ".join(text.split())[:MAX_KEYWORD_CHARS].strip()
+        return RedirectResponse(search_url("", SearchFilters(keywords=keywords or None)), status_code=303)
 
     @app.get("/addon/{addon_id}", response_class=HTMLResponse)
     async def addon(request: Request, addon_id: int, anki: str = "") -> HTMLResponse:
@@ -501,7 +519,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
     @app.get("/robots.txt", response_class=PlainTextResponse)
     async def robots() -> str:
-        return f"User-agent: *\nDisallow: /api/\nDisallow: /admin/\nDisallow: /search\nDisallow: /addon-id\nDisallow: /addon/*/alternatives\nSitemap: {ctx.public_url}/sitemap.xml\n"
+        return f"User-agent: *\nDisallow: /api/\nDisallow: /admin/\nDisallow: /search\nDisallow: /find\nDisallow: /addon/*/alternatives\nSitemap: {ctx.public_url}/sitemap.xml\n"
 
     @app.get("/sitemap.xml")
     async def sitemap() -> Response:
