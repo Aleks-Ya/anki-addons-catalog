@@ -775,7 +775,9 @@ def test_human_date() -> None:
 
 def test_find_field_only_when_browsing(make_client: Any) -> None:
     client = make_client()
-    assert 'action="/find"' in client.get("/search").text
+    html = client.get("/search").text
+    # In a <search> landmark, not a role="search" form: Pico lays such a form out as one row of pill-shaped fields.
+    assert '<search>\n<form class="find-addon" action="/find" method="get">' in html
     assert 'action="/find"' not in client.get("/search", params={"q": "kanji"}).text
 
 

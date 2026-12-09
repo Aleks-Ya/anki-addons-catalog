@@ -1,6 +1,7 @@
 <div class="sidebar">
 {% if not q %}
-<form class="find-addon" action="/find" method="get" role="search">
+<search>
+<form class="find-addon" action="/find" method="get">
   <label for="f-find">Addon ID or title</label>
   <div class="combo">
     <input id="f-find" type="search" name="addon" maxlength="200" autocomplete="off"
@@ -9,6 +10,7 @@
     <ul id="f-find-list" role="listbox" aria-label="Suggested addons" hidden></ul>
   </div>
 </form>
+</search>
 {% endif %}
 <details class="filters" open>
   <summary>Filters{% if filters.chips() %} ({{ filters.chips() | length }} active){% endif %}</summary>
