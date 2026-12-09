@@ -52,7 +52,8 @@ Anthropic SDK directly.
 | Variable | Default | Meaning |
 |---|---|---|
 | `ANTHROPIC_API_KEY` | | Claude API key (a Space secret) |
-| `ANKI_CATALOG_HOST` / `ANKI_CATALOG_PORT` | `127.0.0.1` / `8000` | HTTP binding (`0.0.0.0` / `7860` in Docker) |
+| `ANKI_CATALOG_HOST` / `ANKI_CATALOG_PORT` | `127.0.0.1` / `8000` | HTTP binding (`0.0.0.0` / `7860` in Docker); without `ANKI_CATALOG_PORT` the port comes from `PORT`, as container hosts set it |
+| `ANKI_CATALOG_COMMIT` | | The git commit, shown by `/healthz`; the Docker build sets it from the build arg `GIT_SHA` |
 | `ANKI_CATALOG_PUBLIC_URL` | `https://www.anki-addons-catalog.com` | Base URL for the sitemap and canonical links |
 | `ANKI_CATALOG_MCP_URL` | | A remote MCP server endpoint (e.g. `http://localhost:8000/mcp`); unset runs the MCP server in-process |
 | `ANKI_MCP_*` | | Settings of the in-process MCP server, e.g. `ANKI_MCP_REFRESH_INTERVAL_SECONDS` (see the [MCP server](https://github.com/Aleks-Ya/anki-addons-mcp)) |

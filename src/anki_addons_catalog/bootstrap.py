@@ -118,7 +118,7 @@ def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmP
                      usage=usage, admin_token=_secret(settings.admin_token),
                      daily_budget_usd=settings.daily_budget_usd,
                      monthly_budget_usd=settings.monthly_budget_usd, usage_save_seconds=settings.usage_save_seconds,
-                     client_ip=client_ip)
+                     client_ip=client_ip, commit=settings.commit)
 
     async def close() -> None:
         try:

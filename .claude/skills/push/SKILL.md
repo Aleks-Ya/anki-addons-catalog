@@ -1,7 +1,7 @@
 ---
 name: push
-description: Push the main branch and see it through green — verify a clean tree, upgrade deps and run ruff, mypy and pytest locally, push, wait for the GitHub Actions "Unit-tests" workflow and fix any failures, then review SonarCloud issues on the new code and fix them. Does not deploy; that is /deploy. Use when the user says "push", "/push", or asks to push and make sure CI/Sonar are clean.
-allowed-tools: Bash(uv *) Bash(gh run *) Bash(gh api *) Bash(git *) Bash(python3 .claude/skills/push/*)
+description: Push the main branch and see it through green — verify a clean tree, upgrade deps and the pinned Docker images and run ruff, mypy and pytest locally, push, wait for the GitHub Actions "Unit-tests" workflow and fix any failures, then review SonarCloud issues on the new code and fix them. Does not deploy; that is /deploy. Use when the user says "push", "/push", or asks to push and make sure CI/Sonar are clean.
+allowed-tools: Bash(uv *) Bash(gh run *) Bash(gh api *) Bash(git *) Bash(python3 .claude/skills/push/*) Bash(docker build *)
 disable-model-invocation: true
 ---
 
@@ -29,13 +29,22 @@ Run the same checks as CI (`.github/workflows/unit-tests.yml`) so failures are c
 
 ```bash
 uv lock --upgrade && uv sync
+python3 .claude/skills/push/docker_pins.py
 uv run ruff check src tests .claude/skills
 uv run mypy
 uv run pytest
 ```
 
-- If `uv lock --upgrade` changes `uv.lock` and the checks below pass, commit it without asking, as its own commit
-  `Upgrade dependencies` (only `uv.lock`). CI runs `uv sync --locked` and fails on a stale lock.
+`docker_pins.py` updates the images pinned in the `Dockerfile`: the newest Python slim image of the same minor
+version (tag and digest) and the latest uv. It exits 0 when they are up to date, 1 when it changed the `Dockerfile`
+(it prints the old and new pins), 2 when a lookup failed: then report it and go on with the old pins.
+
+- If the `Dockerfile` changed, also build the image, which the other checks don't cover:
+  `docker build -q -t anki-addons-catalog .`. If the build fails, stop: restore the `Dockerfile`
+  (`git checkout Dockerfile`), report the failure and ask how to go on.
+- If `uv lock --upgrade` or `docker_pins.py` changed `uv.lock` or the `Dockerfile` and the checks pass, commit them
+  without asking, as their own commit `Upgrade dependencies` (only those two files). CI runs `uv sync --locked` and
+  fails on a stale lock.
 - `uv lock --upgrade` keeps `anki-addons-mcp`: `pyproject.toml` pins it to an exact version, since a new version of
   the MCP server can change its tools, its data and the dataset version, and the app has to be adapted to it.
   Upgrade it with `/update-mcp`.

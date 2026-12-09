@@ -556,7 +556,8 @@ def test_sitemap_and_robots(make_client: Any) -> None:
 
 
 def test_healthz(make_client: Any) -> None:
-    assert make_client().get("/healthz").json()["status"] == "ok"
+    assert make_client().get("/healthz").json() == {"status": "ok", "version": __version__}
+    assert make_client(commit="abc123").get("/healthz").json()["commit"] == "abc123"
 
 
 def test_ask_streams_answer(make_client: Any) -> None:

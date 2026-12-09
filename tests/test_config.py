@@ -72,3 +72,24 @@ def test_data_dir_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
 def test_proxy_hops_must_be_positive() -> None:
     with pytest.raises(ValueError, match="proxy_hops"):
         settings(proxy_hops=0)
+
+
+@pytest.mark.parametrize(("env", "kwargs", "port"), [
+    ({}, {}, 8000),
+    ({"PORT": "7860"}, {}, 7860),
+    ({"PORT": "7860", "ANKI_CATALOG_PORT": "9000"}, {}, 9000),
+    ({"PORT": "7860", "ANKI_CATALOG_PORT": "9000"}, {"port": 8080}, 8080),  # --port
+])
+def test_port_priority(monkeypatch: pytest.MonkeyPatch, env: dict[str, str], kwargs: dict[str, int],
+                       port: int) -> None:
+    monkeypatch.delenv("PORT", raising=False)
+    monkeypatch.delenv("ANKI_CATALOG_PORT", raising=False)
+    for name, value in env.items():
+        monkeypatch.setenv(name, value)
+    assert settings(**kwargs).port == port
+
+
+@pytest.mark.parametrize(("value", "commit"), [("abc123", "abc123"), ("", None), (" ", None)])
+def test_commit_from_env(monkeypatch: pytest.MonkeyPatch, value: str, commit: str | None) -> None:
+    monkeypatch.setenv("ANKI_CATALOG_COMMIT", value)
+    assert settings().commit == commit
