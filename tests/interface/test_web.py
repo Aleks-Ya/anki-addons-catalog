@@ -413,7 +413,8 @@ def test_anki_version_inputs_without_suggestions_when_tool_fails(make_client: An
     client = make_client()
     for path in ["/search", f"/addon/{KANJI}"]:
         response = client.get(path)
-        assert response.status_code == 200 and "<datalist" not in response.text and "e.g. 25.0" in response.text
+        assert response.status_code == 200 and '<datalist id="anki-versions"' not in response.text
+        assert "e.g. 25.0" in response.text
 
 
 def test_missing_addon_is_404(make_client: Any) -> None:
@@ -551,6 +552,7 @@ def test_sitemap_and_robots(make_client: Any) -> None:
     robots = client.get("/robots.txt").text
     assert "Sitemap: https://example.org/sitemap.xml" in robots
     assert "Disallow: /admin/" in robots and "Disallow: /addon/*/alternatives" in robots
+    assert "Disallow: /addon-id" in robots
 
 
 def test_healthz(make_client: Any) -> None:
@@ -769,3 +771,27 @@ def test_human_date() -> None:
     assert human_date("2026-10-01") == "1 Oct 2026"
     assert human_date("2026-09-03T04:05:00+00:00") == "3 Sep 2026"
     assert human_date("soon") == "soon"
+
+
+def test_addon_id_field_only_when_browsing(make_client: Any) -> None:
+    client = make_client()
+    assert 'action="/addon-id"' in client.get("/search").text
+    assert 'action="/addon-id"' not in client.get("/search", params={"q": "kanji"}).text
+
+
+def test_addon_id_suggestions(make_client: Any) -> None:
+    client = make_client()
+    assert [a["id"] for a in client.get("/api/addon-ids", params={"prefix": str(KANJI)}).json()] == [KANJI]
+    assert client.get("/api/addon-ids", params={"prefix": "x"}).json() == []
+
+
+@pytest.mark.parametrize(("typed", "target"), [
+    (str(KANJI), f"/addon/{KANJI}"),
+    (f" https://ankiweb.net/shared/info/{KANJI}?x=1 ", f"/addon/{KANJI}"),
+    ("", "/search"),
+    ("kanji", "/search"),
+])
+def test_addon_id_form_redirects(make_client: Any, typed: str, target: str) -> None:
+    response = make_client().get("/addon-id", params={"id": typed}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == target

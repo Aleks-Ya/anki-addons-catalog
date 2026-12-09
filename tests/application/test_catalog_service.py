@@ -117,3 +117,15 @@ async def test_languages_most_used_first_without_none(counting: CountingCatalog)
     service = CatalogService(counting)
     assert await service.languages() == [{"name": "Python", "addon_count": 5}, {"name": "CSS", "addon_count": 4},
                                          {"name": "JavaScript", "addon_count": 1}]
+
+
+async def test_addon_index_and_id_completion(counting: CountingCatalog) -> None:
+    service = CatalogService(counting)
+    index = await service.addon_index()
+    assert sorted(a["id"] for a in index) == sorted(await service.all_addon_ids())
+    assert next(a for a in index if a["id"] == KANJI)["title"]
+    assert [a["id"] for a in await service.complete_addon_id(str(KANJI))] == [KANJI]
+    assert len(await service.complete_addon_id(str(KANJI)[:2], limit=3)) == 3
+    assert await service.complete_addon_id("") == []
+    assert await service.complete_addon_id("abc") == []
+    assert await service.complete_addon_id("999999") == []

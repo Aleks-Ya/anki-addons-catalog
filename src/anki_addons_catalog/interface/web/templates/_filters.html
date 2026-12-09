@@ -1,3 +1,13 @@
+<div class="sidebar">
+{% if not q %}
+<form class="addon-id" action="/addon-id" method="get" role="search">
+  <label for="f-id">Addon ID
+    <input id="f-id" type="search" name="id" list="addon-ids" inputmode="numeric" autocomplete="off"
+           maxlength="200" placeholder="e.g. 1771074083">
+  </label>
+  <datalist id="addon-ids"></datalist>
+</form>
+{% endif %}
 <details class="filters" open>
   <summary>Filters{% if filters.chips() %} ({{ filters.chips() | length }} active){% endif %}</summary>
   <form id="filters" action="/search" method="get">
@@ -65,3 +75,4 @@
     <button type="submit" class="apply">Apply</button>
   </form>
 </details>
+</div>

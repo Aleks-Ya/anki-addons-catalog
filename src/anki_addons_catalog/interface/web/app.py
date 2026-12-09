@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import json
 import logging
+import re
 import secrets
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -12,7 +13,14 @@ from urllib.parse import quote, urlencode
 from xml.sax.saxutils import escape
 
 from fastapi import Depends, FastAPI, Form, HTTPException, Request
-from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse, Response, StreamingResponse
+from fastapi.responses import (
+    HTMLResponse,
+    JSONResponse,
+    PlainTextResponse,
+    RedirectResponse,
+    Response,
+    StreamingResponse,
+)
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
@@ -54,6 +62,8 @@ TAG_PAGE = 30
 SEARCH_PAGE = 30
 SIMILAR_PAGE = 12
 MAX_RELATED = 10  # linked copies or addons of the same repo on an addon page
+ID_SUGGESTIONS = 10
+ANKIWEB_LINK = re.compile(r"/shared/info/(\d+)")
 
 
 @dataclass
@@ -88,6 +98,15 @@ def search_url(q: str = "", filters: SearchFilters | None = None, offset: int = 
     if offset > 0:
         params.append(("offset", str(offset)))
     return "/search" + ("?" + urlencode(params) if params else "")
+
+
+def parse_addon_id(text: str) -> int | None:
+    """The addon id in what a visitor typed: a plain number or an AnkiWeb link (…/shared/info/<id>)."""
+    text = text.strip()
+    if text.isdecimal():
+        return int(text)
+    link = ANKIWEB_LINK.search(text)
+    return int(link.group(1)) if link else None
 
 
 def alternatives_query(title: str, addon_id: int) -> str:
@@ -127,9 +146,17 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
             await asyncio.sleep(ctx.usage_save_seconds)
             await asyncio.to_thread(ctx.usage.save)
 
+    async def load_addon_index() -> None:
+        """Loads the id index early, so the first visitor typing an addon id gets suggestions quickly."""
+        try:
+            await ctx.catalog.addon_index()
+        except (CatalogUnavailable, ToolFailed) as e:
+            log.warning("Could not load the addon id index: %s", e)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        tasks = [asyncio.create_task(keepalive()), asyncio.create_task(save_usage())]
+        tasks = [asyncio.create_task(keepalive()), asyncio.create_task(save_usage()),
+                 asyncio.create_task(load_addon_index())]
         probe = ctx.human.start_probe()  # logs whether the app can reach Cloudflare siteverify
         if probe is not None:
             tasks.append(probe)
@@ -327,6 +354,20 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
         return stream(events())
 
+    @app.get("/api/addon-ids")
+    async def addon_ids(prefix: str = "") -> JSONResponse:
+        """Suggestions for the addon id field: the addons whose id starts with the typed digits."""
+        try:
+            return JSONResponse(await ctx.catalog.complete_addon_id(prefix[:20], ID_SUGGESTIONS))
+        except (CatalogUnavailable, ToolFailed):
+            return JSONResponse([])  # the field still works without suggestions
+
+    @app.get("/addon-id")
+    async def addon_by_id(id: str = "") -> RedirectResponse:
+        """The addon id field without JavaScript, or with a pasted AnkiWeb link."""
+        addon_id = parse_addon_id(id[:200])
+        return RedirectResponse(f"/addon/{addon_id}" if addon_id is not None else "/search", status_code=303)
+
     @app.get("/addon/{addon_id}", response_class=HTMLResponse)
     async def addon(request: Request, addon_id: int, anki: str = "") -> HTMLResponse:
         view("addon")
@@ -460,7 +501,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
     @app.get("/robots.txt", response_class=PlainTextResponse)
     async def robots() -> str:
-        return f"User-agent: *\nDisallow: /api/\nDisallow: /admin/\nDisallow: /search\nDisallow: /addon/*/alternatives\nSitemap: {ctx.public_url}/sitemap.xml\n"
+        return f"User-agent: *\nDisallow: /api/\nDisallow: /admin/\nDisallow: /search\nDisallow: /addon-id\nDisallow: /addon/*/alternatives\nSitemap: {ctx.public_url}/sitemap.xml\n"
 
     @app.get("/sitemap.xml")
     async def sitemap() -> Response:

@@ -31,5 +31,6 @@
 {% endblock %}
 {% block scripts %}
 <script src="{{ url_for('static', path='filters.js').path }}?v={{ static_hash['filters.js'] }}" defer></script>
+{% if not q %}<script src="{{ url_for('static', path='addon_id.js').path }}?v={{ static_hash['addon_id.js'] }}" defer></script>{% endif %}
 {% if q %}<script src="{{ url_for('static', path='ask.js').path }}?v={{ static_hash['ask.js'] }}" defer></script>{% endif %}
 {% endblock %}
