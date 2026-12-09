@@ -137,8 +137,9 @@ checks this.
 ### Staging
 
 The private Space `Ya-Alex/anki-addons-catalog-staging` runs any commit before it goes to production. Deploy to it
-with `/deploy staging`. Private means that only you can open it, so crawlers stay out. Turnstile runs with Cloudflare's test keys, which
-pass every visitor: staging tests the app's side of Turnstile, not the production widget.
+with `/deploy staging`. Private means that only you can open it, so crawlers stay out. Turnstile is off on staging:
+an HF Space cannot reach Cloudflare's siteverify (the HTTPS request times out), so even Cloudflare's test keys reject
+every token there. The rate limit per IP still works.
 
 Open the site on the [Space page](https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog-staging) while logged in
 to HuggingFace. Scripts reach `https://ya-alex-anki-addons-catalog-staging.hf.space` with an HF token in the
@@ -156,8 +157,10 @@ To create it again:
    | `ANKI_CATALOG_ADMIN_TOKEN` | secret | new, e.g. `openssl rand -hex 32`; also in the local `.env` as `ANKI_CATALOG_STAGING_ADMIN_TOKEN` |
    | `ANKI_CATALOG_DAILY_BUDGET_USD` | variable | `1` |
    | `ANKI_CATALOG_PUBLIC_URL` | variable | `https://ya-alex-anki-addons-catalog-staging.hf.space` |
-   | `ANKI_CATALOG_TURNSTILE_SITE_KEY` | variable | `1x00000000000000000000AA` (Cloudflare's test site key) |
-   | `ANKI_CATALOG_TURNSTILE_SECRET` | secret | `1x0000000000000000000000000000000AA` (Cloudflare's test secret) |
+
+   Don't add the Turnstile settings: the `/deploy staging` smoke test expects Turnstile to be off. To test Turnstile
+   on a host that can reach siteverify, use Cloudflare's test keys from `.env.example`, and set `turnstile="test"` for
+   the target in `.claude/skills/deploy/space.py`, so the smoke test expects them.
 
 3. Add the remote and replace the Space's initial commit:
    ```bash
@@ -169,9 +172,8 @@ Staging differs from production:
 
 - Production builds the commit again. `uv.lock` pins the dependencies, but the base images in the `Dockerfile` can
   change between the two builds.
-- The custom domain and the Storage Bucket are not configured, so staging does not test them. Turnstile uses the
-  test keys, so staging does not test the production widget (its hostnames and secret). Usage
-  counters reset on restart.
+- The custom domain and the Storage Bucket are not configured, so staging does not test them. Turnstile is off, so
+  staging does not test it at all. Usage counters reset on restart.
 - The Space sleeps after 48 hours without visits and wakes on the next visit or deploy, so the first page can be slow.
 
 ### Change the AI model

@@ -8,9 +8,10 @@ and exits 0 when all pass, 1 otherwise.
 --page also checks a page the deployed commit changed: it must return 200 and, with `=<text>`, contain the text.
 A --page path may have a query: the text starts at the "=" after the last parameter's value, e.g.
 --page "/search?q=kanji=Ask the AI".
-Turnstile must be on: the search page has the site key (the test key on staging, the real one on production), and the
-run log since the last start says "Turnstile: on" and has the probe lines of siteverify and of the secret. On staging,
-whose test keys pass every token, /api/verify must also issue a pass for a dummy token.
+Turnstile must be as the target sets it (`space.py`). On production it is on with the real keys: the search page has
+the real site key, and the run log since the last start says "Turnstile: on" and has the probe lines of siteverify and
+of the secret. With Cloudflare's test keys, which pass every token, /api/verify must also issue a pass for a dummy
+token. On staging it is off: the search page has no site key, and the log says "Turnstile: off".
 --ask asks the AI search one question as the admin, which skips Turnstile and the rate limit (the daily budget still
 applies). It costs a few cents of Claude credits.
 """
@@ -110,26 +111,33 @@ def mcp_log(lines: list[str]) -> Check:
     return True, ", ".join(["in-process", *notes])
 
 
-def site_key(status: int, body: str, test_keys: bool) -> Check:
-    """Checks the search page: its AI section has the Turnstile site key, the test one only when `test_keys`."""
+def site_key(status: int, body: str, turnstile: str) -> Check:
+    """Checks the search page: its AI section has the Turnstile site key of the `turnstile` mode ("real", "test" or
+    "off": no key)."""
     match = _SITE_KEY.search(body)
     if status != 200 or match is None:
         return False, f"HTTP {status}, no AI section"
     key = match[1]
+    if turnstile == "off":
+        return (True, "off") if not key else (False, f"{key}, expected none: Turnstile should be off")
     if not key:
         return False, "empty: Turnstile is off, see the Turnstile log check"
-    if (key == TEST_SITE_KEY) != test_keys:
-        return False, f"{key}, expected {'the test site key' if test_keys else 'the real site key, not the test one'}"
+    if (key == TEST_SITE_KEY) != (turnstile == "test"):
+        expected = "the test site key" if turnstile == "test" else "the real site key, not the test one"
+        return False, f"{key}, expected {expected}"
     return True, key
 
 
-def turnstile_log(lines: list[str], test_keys: bool) -> Check:
-    """Checks the run log since the last start: Turnstile is on, siteverify is reachable and Cloudflare accepts the
-    secret (a test secret only when `test_keys`). Other failed probe checks are only reported."""
+def turnstile_log(lines: list[str], turnstile: str) -> Check:
+    """Checks the run log since the last start against the `turnstile` mode. "off": the log says so, without a
+    warning about a half-done setup. "real" or "test": Turnstile is on, siteverify is reachable and Cloudflare accepts
+    the secret (a test secret only for "test"). Other failed probe checks are only reported."""
     lines = since_last_start(lines)
     state = next((line.split("Turnstile: ", 1)[1] for line in lines if "Turnstile: " in line), None)
     if state is None:
         return False, "no 'Turnstile:' line in the log since the last start"
+    if turnstile == "off":
+        return (True, "off") if state == "off" else (False, f"Turnstile {state}, expected off")
     if not state.startswith("on"):
         return False, f"Turnstile {state}"
     probes = {}
@@ -143,9 +151,10 @@ def turnstile_log(lines: list[str], test_keys: bool) -> Check:
         if not probes[name][0]:
             return False, probes[name][1]
     secret = probes["secret"][1]
-    if ("test secret" in secret) != test_keys:
-        return False, f"{secret}, expected {'a test secret' if test_keys else 'the real secret'}"
-    notes = ["on", "siteverify reachable", "test secret" if test_keys else "secret accepted"]
+    test = turnstile == "test"
+    if ("test secret" in secret) != test:
+        return False, f"{secret}, expected {'a test secret' if test else 'the real secret'}"
+    notes = ["on", "siteverify reachable", "test secret" if test else "secret accepted"]
     notes += [f"{name} failed" for name, (ok, _) in probes.items() if not ok]
     if any("No ANKI_CATALOG_SESSION_SECRET" in line for line in lines):
         notes.append("no ANKI_CATALOG_SESSION_SECRET")
@@ -232,7 +241,7 @@ def checks(sha: str, space: Target, pages: list[str], question: str | None) -> l
     results += [
         ("home", contains(*get("/"), "Highest rated", "'Highest rated'")),
         ("search", contains(*search, 'class="card"', "cards")),
-        ("Turnstile site key", site_key(*search, space.test_keys)),
+        ("Turnstile site key", site_key(*search, space.turnstile)),
         ("addon page", ok_status(*get(f"/addon/{ADDON}"))),
         ("top page", ok_status(*get("/top/rating"))),
     ]
@@ -240,7 +249,7 @@ def checks(sha: str, space: Target, pages: list[str], question: str | None) -> l
     results.append((f"about: anki-addons-mcp {mcp}", about(*get("/about"), mcp)))
     try:
         lines = run_log(space.space)
-        results += [("MCP server log", mcp_log(lines)), ("Turnstile log", turnstile_log(lines, space.test_keys))]
+        results += [("MCP server log", mcp_log(lines)), ("Turnstile log", turnstile_log(lines, space.turnstile))]
     except (subprocess.SubprocessError, OSError) as e:
         results.append(("run log", (False, f"cannot read the run log: {e}")))
     login = admin_login(space)
@@ -250,7 +259,7 @@ def checks(sha: str, space: Target, pages: list[str], question: str | None) -> l
             results.append((name, client_ip(*fetch(base + "/admin/client-ip", headers | login | fake))))
         elif base:
             results.append((name, (False, f"no {space.admin_token_var} in .env")))
-    if space.test_keys:
+    if space.turnstile == "test":
         results.append(("Turnstile pass", verify_pass(*fetch(space.site + "/api/verify", headers,
                                                              form={"token": "XXXX.DUMMY.TOKEN.XXXX"}))))
     for spec in pages:
