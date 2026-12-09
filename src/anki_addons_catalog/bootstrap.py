@@ -66,6 +66,19 @@ def create_usage(settings: Settings, storage: Path = PERSISTENT_STORAGE) -> Usag
     return UsageStats(MEMORY, question_days=days)
 
 
+def log_turnstile(site_key: str | None, secret: str | None, session_secret: str | None) -> None:
+    """One `Turnstile:` line on whether the human check is on, with a warning for a half-done configuration."""
+    if site_key and secret:
+        log.info("Turnstile: on (site key %s)", site_key)
+        if not session_secret:
+            log.warning("No ANKI_CATALOG_SESSION_SECRET: every restart makes the Turnstile passes invalid")
+    elif site_key or secret:
+        missing = "ANKI_CATALOG_TURNSTILE_SECRET" if site_key else "ANKI_CATALOG_TURNSTILE_SITE_KEY"
+        log.warning("Turnstile: off (no %s)", missing)
+    else:
+        log.info("Turnstile: off")
+
+
 def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmPort | None = None) -> FastAPI:
     mcp = None
     if catalog is None and settings.mcp_url:
@@ -91,7 +104,9 @@ def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmP
                      allowed_tools=settings.ai_tools, max_tool_rounds=settings.max_tool_rounds,
                      answer_cache_ttl_seconds=settings.answer_cache_ttl_seconds,
                      snapshot=catalog_service.latest_snapshot, usage=usage)
-    human = HumanCheck(settings.turnstile_site_key, _secret(settings.turnstile_secret),
+    turnstile_secret = _secret(settings.turnstile_secret)
+    log_turnstile(settings.turnstile_site_key, turnstile_secret, _secret(settings.session_secret))
+    human = HumanCheck(settings.turnstile_site_key, turnstile_secret,
                        _secret(settings.session_secret), settings.pass_ttl_seconds)
     ctx = WebContext(catalog_port=port, catalog=catalog_service, ask=ask, human=human,
                      limiter=RateLimiter(settings.rate_limit_per_hour), public_url=settings.public_url.rstrip("/"),

@@ -23,7 +23,8 @@ cd ../anki-addons-catalog && uv run anki-addons-catalog --port 8080 --mcp-url ht
 ```
 
 Without `ANTHROPIC_API_KEY` the plain pages work, and AI search shows an error. Turnstile is disabled while
-`ANKI_CATALOG_TURNSTILE_SECRET` is unset. Every AI question costs real money; the daily and monthly
+`ANKI_CATALOG_TURNSTILE_SECRET` is unset; to test it locally, use Cloudflare's test keys from `.env.example` (the
+production widget does not allow `localhost`). Every AI question costs real money; the daily and monthly
 budgets (`ANKI_CATALOG_DAILY_BUDGET_USD`, `ANKI_CATALOG_MONTHLY_BUDGET_USD`) apply locally too.
 
 ## Run in Docker
@@ -115,7 +116,8 @@ Run one replica: the rate limiter and the caches live in memory and reset on res
 ### Staging
 
 The private Space `Ya-Alex/anki-addons-catalog-staging` runs any commit before it goes to production. Deploy to it
-with `/deploy staging`. Private means that only you can open it, so crawlers stay out and Turnstile can stay off.
+with `/deploy staging`. Private means that only you can open it, so crawlers stay out. Turnstile runs with Cloudflare's test keys, which
+pass every visitor: staging tests the app's side of Turnstile, not the production widget.
 
 Open the site on the [Space page](https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog-staging) while logged in
 to HuggingFace. Scripts reach `https://ya-alex-anki-addons-catalog-staging.hf.space` with an HF token in the
@@ -133,6 +135,8 @@ To create it again:
    | `ANKI_CATALOG_ADMIN_TOKEN` | secret | new, e.g. `openssl rand -hex 32`; also in the local `.env` as `ANKI_CATALOG_STAGING_ADMIN_TOKEN` |
    | `ANKI_CATALOG_DAILY_BUDGET_USD` | variable | `1` |
    | `ANKI_CATALOG_PUBLIC_URL` | variable | `https://ya-alex-anki-addons-catalog-staging.hf.space` |
+   | `ANKI_CATALOG_TURNSTILE_SITE_KEY` | variable | `1x00000000000000000000AA` (Cloudflare's test site key) |
+   | `ANKI_CATALOG_TURNSTILE_SECRET` | secret | `1x0000000000000000000000000000000AA` (Cloudflare's test secret) |
 
 3. Add the remote and replace the Space's initial commit:
    ```bash
@@ -144,7 +148,8 @@ Staging differs from production:
 
 - Production builds the commit again. `uv.lock` pins the dependencies, but the base images in the `Dockerfile` can
   change between the two builds.
-- The custom domain, Turnstile and the Storage Bucket are not configured, so staging does not test them. Usage
+- The custom domain and the Storage Bucket are not configured, so staging does not test them. Turnstile uses the
+  test keys, so staging does not test the production widget (its hostnames and secret). Usage
   counters reset on restart.
 - The Space sleeps after 48 hours without visits and wakes on the next visit or deploy, so the first page can be slow.
 
@@ -213,9 +218,24 @@ The Space must be public for visitors to see it on the custom domain.
 
 ### Cloudflare Turnstile
 
-Cloudflare dashboard → **Turnstile** → **Add widget**: hostnames `www.anki-addons-catalog.com` and `anki-addons-catalog.com` (add `localhost` for
-local testing), mode **Managed**. Put the site key into `ANKI_CATALOG_TURNSTILE_SITE_KEY` and the secret key into
-`ANKI_CATALOG_TURNSTILE_SECRET`.
+Cloudflare dashboard → **Turnstile** → **Add widget**: hostnames `anki-addons-catalog.com` (this allows `www` too)
+and `ya-alex-anki-addons-catalog.hf.space`, mode **Managed**. Don't add `localhost`: Cloudflare advises against it for
+production keys, and the test keys in `.env.example` work locally. Put the site key into the Space variable
+`ANKI_CATALOG_TURNSTILE_SITE_KEY` and the secret key of the **same** widget into the Space secret
+`ANKI_CATALOG_TURNSTILE_SECRET`. The widget sends the action `ask`, and the app rejects tokens for another action.
+
+AI search does not work inside the iframe on the huggingface.co Space page: the browser does not send the
+`SameSite=Strict` pass cookie to a site in a cross-site iframe. It works on the custom domain and on the `hf.space`
+address.
+
+The startup log has one `Turnstile:` line: `on (site key …)`, `off` (neither setting is set), or a warning
+`off (no ANKI_CATALOG_TURNSTILE_SECRET)` (or `…_SITE_KEY`) when only one of the two is set. Another warning says
+when `ANKI_CATALOG_SESSION_SECRET` is missing: then every restart makes the visitors' passes invalid.
+
+When the widget cannot run, the page shows "The human check failed (error …)" with Cloudflare's
+[error code](https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/), e.g.
+110200: the page's hostname is not on the widget's list. "The human check could not load" means the browser did not
+load the Turnstile script (a content blocker or a network error).
 
 When a visitor sees "The check failed", the Space log has a `Turnstile siteverify` warning:
 - `failed after … s: ConnectTimeout(…)` (or another exception): the app could not reach Cloudflare. The app tries
@@ -223,11 +243,14 @@ When a visitor sees "The check failed", the Space log has a `Turnstile siteverif
 - `rejected the token: error-codes ['invalid-input-secret']`: `ANKI_CATALOG_TURNSTILE_SECRET` is wrong.
   `invalid-input-response` or `timeout-or-duplicate`: the token was invalid, expired or used already.
 - `answered HTTP …`: Cloudflare returned an error page.
+- `accepted a token for another action`: the token came from a widget with another `action`.
 
 When Turnstile is on, the app also tests its connection to Cloudflare at startup and after a network error (at most
 every 10 minutes). It logs one `Turnstile probe:` line per check: DNS, TCP to each address of
-`challenges.cloudflare.com`, siteverify over the default route, IPv4 and IPv6 (with Cloudflare's test secret, not
-the real one), and `https://www.cloudflare.com/`.
+`challenges.cloudflare.com`, siteverify over the default route, IPv4 and IPv6 (with Cloudflare's test secret), and
+`https://www.cloudflare.com/`. The `secret` check sends the real secret with a dummy token: `accepted by Cloudflare`
+means the secret is right, a `Cloudflare rejected ANKI_CATALOG_TURNSTILE_SECRET` warning means it is wrong. The
+`/deploy` smoke test checks these lines.
 
 ### MCP server
 

@@ -1,4 +1,5 @@
-"""Smoke-test the Space after /deploy: health and version, the main pages, the MCP server and optionally AI search.
+"""Smoke-test the Space after /deploy: health and version, the main pages, the MCP server, Turnstile and optionally
+AI search.
 
 Usage: uv run python smoke.py <target-sha> <production|staging> [--page <path>[=<text>]]... [--ask <question>]
 Run from the repository root. Reads the stored HF token (staging is private) and the admin password from `.env`
@@ -7,6 +8,9 @@ and exits 0 when all pass, 1 otherwise.
 --page also checks a page the deployed commit changed: it must return 200 and, with `=<text>`, contain the text.
 A --page path may have a query: the text starts at the "=" after the last parameter's value, e.g.
 --page "/search?q=kanji=Ask the AI".
+Turnstile must be on: the search page has the site key (the test key on staging, the real one on production), and the
+run log since the last start says "Turnstile: on" and has the probe lines of siteverify and of the secret. On staging,
+whose test keys pass every token, /api/verify must also issue a pass for a dummy token.
 --ask asks the AI search one question as the admin, which skips Turnstile and the rate limit (the daily budget still
 applies). It costs a few cents of Claude credits.
 """
@@ -25,7 +29,11 @@ from typing import Any
 from space import Target, get_target, git, hf_token, version_at
 
 ADDON = 1374772155  # Image Occlusion Enhanced
+TEST_SITE_KEY = "1x00000000000000000000AA"  # Cloudflare's always-pass test site key
+TURNSTILE_REQUIRED = ("HTTPS siteverify, default", "secret")  # the probe checks that decide whether Turnstile works
 Check = tuple[bool, str]
+_SITE_KEY = re.compile(r'data-site-key="([^"]*)"')
+_PROBE = re.compile(r"(?P<name>.+?) (?P<result>ok in|failed after) ")
 # A path with an optional query whose values hold no "=", then an optional "=<text>".
 _PAGE = re.compile(r"(?P<path>[^?=]*(\?[^=&]*=[^=&]*(&[^=&]*=[^=&]*)*)?)(=(?P<text>.*))?", re.DOTALL)
 
@@ -38,10 +46,11 @@ def page_spec(spec: str) -> tuple[str, str]:
     return match["path"], match["text"] or ""
 
 
-def fetch(url: str, headers: dict[str, str], timeout: int = 60) -> tuple[int, str]:
-    """The status and body; status 0 when there is no HTTP response."""
+def fetch(url: str, headers: dict[str, str], timeout: int = 60, form: dict[str, str] | None = None) -> tuple[int, str]:
+    """The status and body of a GET, or of a POST of `form`; status 0 when there is no HTTP response."""
+    data = urllib.parse.urlencode(form).encode() if form is not None else None
     try:
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=timeout) as response:
+        with urllib.request.urlopen(urllib.request.Request(url, data, headers), timeout=timeout) as response:
             return response.status, response.read().decode()
     except urllib.error.HTTPError as e:
         return e.code, e.read().decode(errors="replace")
@@ -79,10 +88,14 @@ def about(status: int, body: str, version: str | None) -> Check:
     return True, f"shows v{version}"
 
 
+def since_last_start(lines: list[str]) -> list[str]:
+    starts = [i for i, line in enumerate(lines) if line.startswith("===== Application Startup")]
+    return lines[starts[-1]:] if starts else lines
+
+
 def mcp_log(lines: list[str]) -> Check:
     """Checks the run log since the last start: the MCP server must run in-process."""
-    starts = [i for i, line in enumerate(lines) if line.startswith("===== Application Startup")]
-    lines = lines[starts[-1]:] if starts else lines
+    lines = since_last_start(lines)
     server = next((line.split("MCP server: ", 1)[1] for line in lines if "MCP server: " in line), None)
     notes = ["dataset loaded" if any("Dataset loaded" in line for line in lines) else "dataset not loaded yet"]
     unavailable = sum("Catalog unavailable" in line for line in lines)
@@ -93,6 +106,57 @@ def mcp_log(lines: list[str]) -> Check:
     if server != "in-process":
         return False, f"remote MCP server {server}: the Space variable ANKI_CATALOG_MCP_URL is set"
     return True, ", ".join(["in-process", *notes])
+
+
+def site_key(status: int, body: str, test_keys: bool) -> Check:
+    """Checks the search page: its AI section has the Turnstile site key, the test one only when `test_keys`."""
+    match = _SITE_KEY.search(body)
+    if status != 200 or match is None:
+        return False, f"HTTP {status}, no AI section"
+    key = match[1]
+    if not key:
+        return False, "empty: Turnstile is off, see the Turnstile log check"
+    if (key == TEST_SITE_KEY) != test_keys:
+        return False, f"{key}, expected {'the test site key' if test_keys else 'the real site key, not the test one'}"
+    return True, key
+
+
+def turnstile_log(lines: list[str], test_keys: bool) -> Check:
+    """Checks the run log since the last start: Turnstile is on, siteverify is reachable and Cloudflare accepts the
+    secret (a test secret only when `test_keys`). Other failed probe checks are only reported."""
+    lines = since_last_start(lines)
+    state = next((line.split("Turnstile: ", 1)[1] for line in lines if "Turnstile: " in line), None)
+    if state is None:
+        return False, "no 'Turnstile:' line in the log since the last start"
+    if not state.startswith("on"):
+        return False, f"Turnstile {state}"
+    probes = {}
+    for line in lines:
+        match = _PROBE.match(line.partition("Turnstile probe: ")[2])
+        if match:
+            probes[match["name"]] = (match["result"] == "ok in", line.partition("Turnstile probe: ")[2])
+    for name in TURNSTILE_REQUIRED:
+        if name not in probes:
+            return False, f"no 'Turnstile probe: {name}' line yet"
+        if not probes[name][0]:
+            return False, probes[name][1]
+    secret = probes["secret"][1]
+    if ("test secret" in secret) != test_keys:
+        return False, f"{secret}, expected {'a test secret' if test_keys else 'the real secret'}"
+    notes = ["on", "siteverify reachable", "test secret" if test_keys else "secret accepted"]
+    notes += [f"{name} failed" for name, (ok, _) in probes.items() if not ok]
+    if any("No ANKI_CATALOG_SESSION_SECRET" in line for line in lines):
+        notes.append("no ANKI_CATALOG_SESSION_SECRET")
+    return True, ", ".join(notes)
+
+
+def verify_pass(status: int, body: str) -> Check:
+    """Checks the answer of /api/verify to a dummy token, which Cloudflare's test secret accepts."""
+    try:
+        ok = json.loads(body).get("ok") is True
+    except (ValueError, AttributeError):
+        ok = False
+    return status == 200 and ok, f"HTTP {status}: {body[:200]}"
 
 
 def parse_sse(text: str) -> list[tuple[str, Any]]:
@@ -144,18 +208,24 @@ def checks(sha: str, space: Target, pages: list[str], question: str | None) -> l
     results = [("healthz", health(*get("/healthz"), version))]
     if space.domain:
         results.append(("domain healthz", health(*fetch(space.domain + "/healthz", {}), version)))
+    search = get("/search?q=image+occlusion")
     results += [
         ("home", contains(*get("/"), "Highest rated", "'Highest rated'")),
-        ("search", contains(*get("/search?q=image+occlusion"), 'class="card"', "cards")),
+        ("search", contains(*search, 'class="card"', "cards")),
+        ("Turnstile site key", site_key(*search, space.test_keys)),
         ("addon page", ok_status(*get(f"/addon/{ADDON}"))),
         ("top page", ok_status(*get("/top/rating"))),
     ]
     mcp = locked_version(git("show", f"{sha}:uv.lock"))
     results.append((f"about: anki-addons-mcp {mcp}", about(*get("/about"), mcp)))
     try:
-        results.append(("MCP server log", mcp_log(run_log(space.space))))
+        lines = run_log(space.space)
+        results += [("MCP server log", mcp_log(lines)), ("Turnstile log", turnstile_log(lines, space.test_keys))]
     except (subprocess.SubprocessError, OSError) as e:
-        results.append(("MCP server log", (False, f"cannot read the run log: {e}")))
+        results.append(("run log", (False, f"cannot read the run log: {e}")))
+    if space.test_keys:
+        results.append(("Turnstile pass", verify_pass(*fetch(space.site + "/api/verify", headers,
+                                                             form={"token": "XXXX.DUMMY.TOKEN.XXXX"}))))
     for spec in pages:
         path, text = page_spec(spec)
         results.append((f"page {path}", contains(*get(path), text, repr(text)) if text else ok_status(*get(path))))

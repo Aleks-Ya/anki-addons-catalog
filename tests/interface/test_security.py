@@ -65,7 +65,8 @@ async def test_probe_logs_each_check(monkeypatch: pytest.MonkeyPatch, caplog: py
     assert "HTTP 200, success True" in lines["HTTPS siteverify, IPv4"][1]
     assert lines["HTTPS siteverify, IPv6"][0] == "WARNING" and "ConnectTimeout" in lines["HTTPS siteverify, IPv6"][1]
     assert lines["HTTPS https://www.cloudflare.com/"][0] == "INFO"
-    assert {form["secret"] for form in sent} == {PROBE_TEST_SECRET}
+    assert lines["secret"] == ("INFO", lines["secret"][1]) and "a test secret" in lines["secret"][1]
+    assert {form["secret"] for form in sent} == {PROBE_TEST_SECRET, "the-real-secret"}  # the real one only to check it
     assert "the-real-secret" not in caplog.text
 
 
@@ -76,6 +77,26 @@ async def test_probe_never_raises(monkeypatch: pytest.MonkeyPatch, caplog: pytes
     lines = probe_lines(caplog)
     assert lines["DNS challenges.cloudflare.com"][0] == "WARNING" and not any(n.startswith("TCP") for n in lines)
     assert "HTTPS siteverify, IPv4" in lines
+
+
+@pytest.mark.parametrize(("answer", "level", "text"), [
+    ({"success": False, "error-codes": ["invalid-input-response"]}, "INFO", "accepted by Cloudflare"),
+    ({"success": False, "error-codes": ["invalid-input-secret"]}, "WARNING", "Cloudflare rejected"),
+    ({"success": False, "error-codes": ["internal-error"]}, "WARNING", "['internal-error']"),
+])
+async def test_probe_checks_the_secret(answer: dict[str, Any], level: str, text: str,
+                                       caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    transport = httpx.MockTransport(lambda request: httpx.Response(200, json=answer))
+    human = HumanCheck("site", "the-real-secret", "s", 3600, transport=transport)
+    await human._timed("secret", human._probe_secret)
+    level_name, line = probe_lines(caplog)["secret"]
+    assert level_name == level and text in line and "the-real-secret" not in caplog.text
+
+
+def test_an_empty_secret_turns_the_check_off() -> None:
+    human = HumanCheck("site", "", "s", 3600)
+    assert not human.enabled and human.site_key is None
 
 
 async def test_a_network_error_starts_one_probe_per_interval(monkeypatch: pytest.MonkeyPatch) -> None:

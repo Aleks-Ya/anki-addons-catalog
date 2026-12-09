@@ -7,9 +7,24 @@ from mcp.server.mcpserver import MCPServer
 
 from anki_addons_catalog import bootstrap
 from anki_addons_catalog.adapters.mcp.catalog import McpCatalog
-from anki_addons_catalog.bootstrap import create_app, mcp_auth_headers
+from anki_addons_catalog.bootstrap import create_app, log_turnstile, mcp_auth_headers
 from anki_addons_catalog.config import Settings
 from tests.conftest import FakeLlm
+
+
+@pytest.mark.parametrize(("site_key", "secret", "session", "lines"), [
+    ("0x4", "sec", "s", [("INFO", "Turnstile: on (site key 0x4)")]),
+    ("0x4", "sec", None, [("INFO", "Turnstile: on (site key 0x4)"),
+                          ("WARNING", "No ANKI_CATALOG_SESSION_SECRET: every restart makes the Turnstile passes invalid")]),
+    ("0x4", None, "s", [("WARNING", "Turnstile: off (no ANKI_CATALOG_TURNSTILE_SECRET)")]),
+    (None, "sec", "s", [("WARNING", "Turnstile: off (no ANKI_CATALOG_TURNSTILE_SITE_KEY)")]),
+    (None, None, None, [("INFO", "Turnstile: off")]),
+])
+def test_log_turnstile(site_key: str | None, secret: str | None, session: str | None, lines: list[tuple[str, str]],
+                       caplog: pytest.LogCaptureFixture) -> None:
+    caplog.set_level("INFO")
+    log_turnstile(site_key, secret, session)
+    assert [(r.levelname, r.getMessage()) for r in caplog.records] == lines
 
 
 def test_hf_space_gets_the_proxy_header() -> None:

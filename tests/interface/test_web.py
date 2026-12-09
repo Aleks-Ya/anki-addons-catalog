@@ -662,6 +662,9 @@ def test_pass_ids_are_unique_and_old_cookies_invalid() -> None:
     assert HumanCheck("site", None, "s", 3600).pass_id(request(first), now=1000) is None  # check disabled
 
 
+VALID = {"success": True, "action": "ask", "hostname": "www.anki-addons-catalog.com"}
+
+
 def siteverify(*answers: httpx.Response | Exception) -> tuple[HumanCheck, list[dict[str, str]]]:
     """A HumanCheck whose siteverify calls get `answers` in turn, and the form data of each call."""
     sent: list[dict[str, str]] = []
@@ -678,10 +681,32 @@ def siteverify(*answers: httpx.Response | Exception) -> tuple[HumanCheck, list[d
 
 @pytest.mark.anyio
 async def test_siteverify_accepts_a_valid_token() -> None:
-    human, sent = siteverify(httpx.Response(200, json={"success": True}))
+    human, sent = siteverify(httpx.Response(200, json=VALID))
     assert await human.verify("the-token", "1.2.3.4")
     assert sent[0]["secret"] == "the-secret" and sent[0]["response"] == "the-token"
     assert sent[0]["remoteip"] == "1.2.3.4" and sent[0]["idempotency_key"]
+
+
+@pytest.mark.anyio
+@pytest.mark.parametrize("token", ["", "x" * 2049])
+async def test_siteverify_rejects_an_empty_or_too_long_token_without_asking(token: str) -> None:
+    human, sent = siteverify()
+    assert not await human.verify(token, "1.2.3.4")
+    assert sent == []
+
+
+@pytest.mark.anyio
+async def test_siteverify_rejects_another_action(caplog: pytest.LogCaptureFixture) -> None:
+    human, _ = siteverify(httpx.Response(200, json=VALID | {"action": "login"}))
+    assert not await human.verify("the-token", "1.2.3.4")
+    assert "action 'login'" in caplog.text
+
+
+@pytest.mark.anyio
+async def test_siteverify_accepts_a_test_key_result_without_action() -> None:
+    human, _ = siteverify(httpx.Response(200, json={"success": True, "hostname": "example.com",
+                                                    "metadata": {"result_with_testing_key": True}}))
+    assert await human.verify("XXXX.DUMMY.TOKEN.XXXX", "1.2.3.4")
 
 
 @pytest.mark.anyio
@@ -694,7 +719,7 @@ async def test_siteverify_logs_the_error_codes(caplog: pytest.LogCaptureFixture)
 
 @pytest.mark.anyio
 async def test_siteverify_retries_a_network_error_once(caplog: pytest.LogCaptureFixture) -> None:
-    human, sent = siteverify(httpx.ConnectTimeout(""), httpx.Response(200, json={"success": True}))
+    human, sent = siteverify(httpx.ConnectTimeout(""), httpx.Response(200, json=VALID))
     assert await human.verify("the-token", "1.2.3.4")
     assert len(sent) == 2 and sent[0]["idempotency_key"] == sent[1]["idempotency_key"]
     assert "ConnectTimeout" in caplog.text and "attempt 1 of 2" in caplog.text

@@ -20,16 +20,17 @@ class Target:
     domain: str | None  # the custom domain, checked as well as the site
     private: bool  # requests to the site need the HF token
     admin_token_var: str  # the admin password in the local .env
+    test_keys: bool  # Turnstile runs with Cloudflare's test keys, which pass every visitor
 
 
 TARGETS = {
     "production": Target(remote="space", space="Ya-Alex/anki-addons-catalog",
                          site="https://ya-alex-anki-addons-catalog.hf.space",
                          domain="https://www.anki-addons-catalog.com", private=False,
-                         admin_token_var="ANKI_CATALOG_ADMIN_TOKEN"),
+                         admin_token_var="ANKI_CATALOG_ADMIN_TOKEN", test_keys=False),
     "staging": Target(remote="space-staging", space="Ya-Alex/anki-addons-catalog-staging",
                       site="https://ya-alex-anki-addons-catalog-staging.hf.space", domain=None, private=True,
-                      admin_token_var="ANKI_CATALOG_STAGING_ADMIN_TOKEN"),
+                      admin_token_var="ANKI_CATALOG_STAGING_ADMIN_TOKEN", test_keys=True),
 }
 
 

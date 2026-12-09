@@ -19,6 +19,8 @@ SITEVERIFY_HOST = "challenges.cloudflare.com"
 SITEVERIFY_URL = f"https://{SITEVERIFY_HOST}/turnstile/v0/siteverify"
 SITEVERIFY_TIMEOUT_SECONDS = 10
 SITEVERIFY_ATTEMPTS = 2
+TOKEN_MAX_CHARS = 2048  # Cloudflare's limit for a widget token
+ACTION = "ask"  # the widget's `action`, sent back by siteverify
 
 PROBE_TEST_SECRET = "1x0000000000000000000000000000000AA"  # Cloudflare's documented always-pass test secret
 PROBE_CONTROL_URL = "https://www.cloudflare.com/"
@@ -62,8 +64,8 @@ class HumanCheck:
     def __init__(self, site_key: str | None, secret: str | None, session_secret: str | None,
                  pass_ttl_seconds: int, transport: httpx.AsyncBaseTransport | None = None,
                  family_transport: Callable[[str], httpx.AsyncBaseTransport] = family_transport) -> None:
-        self.site_key = site_key if secret else None
-        self._secret = secret
+        self._secret = secret or None  # an empty Space secret is no secret
+        self.site_key = site_key if self._secret else None
         self._transport = transport  # for tests
         self._family_transport = family_transport
         self._key = (session_secret or secrets.token_hex(32)).encode()
@@ -101,7 +103,7 @@ class HumanCheck:
         what Cloudflare answered, or the exception type (httpx timeouts have an empty message)."""
         if not self.enabled:
             return True
-        if not token:
+        if not token or len(token) > TOKEN_MAX_CHARS:
             return False
         data = {"secret": self._secret, "response": token, "remoteip": ip, "idempotency_key": str(uuid.uuid4())}
         async with httpx.AsyncClient(timeout=SITEVERIFY_TIMEOUT_SECONDS, transport=self._transport) as http:
@@ -127,6 +129,11 @@ class HumanCheck:
             log.warning("Turnstile siteverify rejected the token: error-codes %s, hostname %s",
                         result.get("error-codes"), result.get("hostname"))
             return False
+        testing_key = (result.get("metadata") or {}).get("result_with_testing_key")  # test keys send no action
+        if not testing_key and result.get("action") != ACTION:
+            log.warning("Turnstile siteverify accepted a token for another action: action %r, hostname %s",
+                        result.get("action"), result.get("hostname"))
+            return False
         return True
 
     def start_probe(self) -> asyncio.Task[None] | None:
@@ -141,8 +148,9 @@ class HumanCheck:
 
     async def probe(self) -> None:
         """Log whether the app can reach Cloudflare siteverify: DNS, TCP to each address, HTTPS over IPv4, IPv6 and
-        the default route, and another Cloudflare site. One `Turnstile probe:` line per check; it never raises.
-        The HTTPS checks send Cloudflare's test secret, never the real one."""
+        the default route, another Cloudflare site, and whether Cloudflare accepts the secret. One `Turnstile probe:`
+        line per check; it never raises. The HTTPS checks send Cloudflare's test secret; only the secret check sends
+        the real one, with a dummy token."""
         try:
             addresses = await asyncio.wait_for(resolve(SITEVERIFY_HOST), PROBE_TIMEOUT_SECONDS)
             log.info("Turnstile probe: DNS %s: %s", SITEVERIFY_HOST, ", ".join(addresses))
@@ -155,6 +163,7 @@ class HumanCheck:
             ("HTTPS siteverify, IPv4", partial(self._probe_siteverify, IPV4)),
             ("HTTPS siteverify, IPv6", partial(self._probe_siteverify, IPV6)),
             (f"HTTPS {PROBE_CONTROL_URL}", self._probe_control),
+            ("secret", self._probe_secret),
         ]
         await asyncio.gather(*(self._timed(name, check) for name, check in checks))
 
@@ -178,6 +187,20 @@ class HumanCheck:
         async with httpx.AsyncClient(timeout=PROBE_TIMEOUT_SECONDS, transport=transport) as http:
             response = await http.post(SITEVERIFY_URL, data={"secret": PROBE_TEST_SECRET, "response": "probe"})
         return f": HTTP {response.status_code}, success {response.json().get('success')}"
+
+    async def _probe_secret(self) -> str:
+        """siteverify with the real secret and a dummy token: a valid secret makes Cloudflare reject only the token."""
+        async with httpx.AsyncClient(timeout=PROBE_TIMEOUT_SECONDS, transport=self._transport) as http:
+            response = await http.post(SITEVERIFY_URL, data={"secret": self._secret, "response": "probe"})
+        result = response.json()
+        codes = result.get("error-codes") or []
+        if result.get("success"):
+            return ": a test secret, it accepts every token"
+        if codes == ["invalid-input-response"]:
+            return ": accepted by Cloudflare"
+        if "invalid-input-secret" in codes:
+            raise ValueError("Cloudflare rejected ANKI_CATALOG_TURNSTILE_SECRET: it is not the secret key of a widget")
+        raise ValueError(f"unexpected answer: HTTP {response.status_code}, error-codes {codes}")
 
     async def _probe_control(self) -> str:
         async with httpx.AsyncClient(timeout=PROBE_TIMEOUT_SECONDS, transport=self._transport) as http:
