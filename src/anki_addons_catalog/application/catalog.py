@@ -154,13 +154,24 @@ class CatalogService:
         """The day the latest dataset's data was collected (YYYY-MM-DD)."""
         return await self.latest_snapshot()
 
-    async def all_addon_ids(self) -> list[int]:
-        """Every addon id of the latest snapshot, for the sitemap."""
-        ids: list[int] = []
+    async def addon_index(self) -> list[dict[str, Any]]:
+        """Id and title of every addon of the latest snapshot, best rated first (each page is cached)."""
+        index: list[dict[str, Any]] = []
         offset = 0
         while True:
             page = await self.call("filter_addons", sort_by="rating", limit=100, offset=offset)
-            ids.extend(item["id"] for item in page["items"])
+            index.extend({"id": item["id"], "title": item["title"]} for item in page["items"])
             offset += len(page["items"])
             if not page["items"] or offset >= page["total"]:
-                return ids
+                return index
+
+    async def all_addon_ids(self) -> list[int]:
+        """Every addon id of the latest snapshot, for the sitemap."""
+        return [a["id"] for a in await self.addon_index()]
+
+    async def complete_addon_id(self, prefix: str, limit: int = 10) -> list[dict[str, Any]]:
+        """The addons whose id starts with the digits of `prefix`, best rated first; none for a prefix without digits."""
+        digits = "".join(c for c in prefix if c.isdigit())
+        if not digits:
+            return []
+        return [a for a in await self.addon_index() if str(a["id"]).startswith(digits)][:limit]
