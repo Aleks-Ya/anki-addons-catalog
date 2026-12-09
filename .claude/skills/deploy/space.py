@@ -8,6 +8,7 @@ import re
 import subprocess
 import urllib.request
 from dataclasses import dataclass
+from typing import Literal
 
 VERSION_FILE = "src/anki_addons_catalog/__init__.py"
 
@@ -20,17 +21,18 @@ class Target:
     domain: str | None  # the custom domain, checked as well as the site
     private: bool  # requests to the site need the HF token
     admin_token_var: str  # the admin password in the local .env
-    test_keys: bool  # Turnstile runs with Cloudflare's test keys, which pass every visitor
+    # Turnstile: on with the real keys, on with Cloudflare's test keys (they pass every visitor), or off
+    turnstile: Literal["real", "test", "off"]
 
 
 TARGETS = {
     "production": Target(remote="space", space="Ya-Alex/anki-addons-catalog",
                          site="https://ya-alex-anki-addons-catalog.hf.space",
                          domain="https://www.anki-addons-catalog.com", private=False,
-                         admin_token_var="ANKI_CATALOG_ADMIN_TOKEN", test_keys=False),
+                         admin_token_var="ANKI_CATALOG_ADMIN_TOKEN", turnstile="real"),
     "staging": Target(remote="space-staging", space="Ya-Alex/anki-addons-catalog-staging",
                       site="https://ya-alex-anki-addons-catalog-staging.hf.space", domain=None, private=True,
-                      admin_token_var="ANKI_CATALOG_STAGING_ADMIN_TOKEN", test_keys=True),
+                      admin_token_var="ANKI_CATALOG_STAGING_ADMIN_TOKEN", turnstile="off"),
 }
 
 

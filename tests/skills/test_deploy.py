@@ -107,12 +107,15 @@ def test_mcp_log() -> None:
 
 def test_site_key() -> None:
     page = '<section id="ai" data-site-key="{}">'
-    assert smoke.site_key(200, page.format("0x4AAA"), test_keys=False) == (True, "0x4AAA")
-    assert smoke.site_key(200, page.format(smoke.TEST_SITE_KEY), test_keys=True)[0]
-    assert not smoke.site_key(200, page.format(smoke.TEST_SITE_KEY), test_keys=False)[0]
-    assert not smoke.site_key(200, page.format("0x4AAA"), test_keys=True)[0]
-    assert smoke.site_key(200, page.format(""), test_keys=False)[1].startswith("empty")
-    assert not smoke.site_key(500, "error", test_keys=False)[0]
+    assert smoke.site_key(200, page.format("0x4AAA"), turnstile="real") == (True, "0x4AAA")
+    assert smoke.site_key(200, page.format(smoke.TEST_SITE_KEY), turnstile="test")[0]
+    assert not smoke.site_key(200, page.format(smoke.TEST_SITE_KEY), turnstile="real")[0]
+    assert not smoke.site_key(200, page.format("0x4AAA"), turnstile="test")[0]
+    assert smoke.site_key(200, page.format(""), turnstile="real")[1].startswith("empty")
+    assert not smoke.site_key(500, "error", turnstile="real")[0]
+    assert smoke.site_key(200, page.format(""), turnstile="off") == (True, "off")
+    assert not smoke.site_key(200, page.format(smoke.TEST_SITE_KEY), turnstile="off")[0]
+    assert not smoke.site_key(500, "error", turnstile="off")[0]
 
 
 START = "===== Application Startup at 2026-12-10 10:00:00 ====="
@@ -125,24 +128,37 @@ ON = "INFO bootstrap: Turnstile: on (site key 0x4AAA)"
 
 
 def test_turnstile_log() -> None:
-    assert smoke.turnstile_log([START, ON, *PROBES, REAL], test_keys=False) == (
+    assert smoke.turnstile_log([START, ON, *PROBES, REAL], turnstile="real") == (
         True, "on, siteverify reachable, secret accepted, HTTPS siteverify, IPv6 failed")
-    assert smoke.turnstile_log([START, ON, *PROBES, TEST], test_keys=True)[0]
-    assert not smoke.turnstile_log([START, ON, *PROBES, TEST], test_keys=False)[0]
-    assert not smoke.turnstile_log([START, ON, *PROBES, REAL], test_keys=True)[0]
+    assert smoke.turnstile_log([START, ON, *PROBES, TEST], turnstile="test")[0]
+    assert not smoke.turnstile_log([START, ON, *PROBES, TEST], turnstile="real")[0]
+    assert not smoke.turnstile_log([START, ON, *PROBES, REAL], turnstile="test")[0]
     off = "WARNING bootstrap: Turnstile: off (no ANKI_CATALOG_TURNSTILE_SECRET)"
-    assert smoke.turnstile_log([START, ON, START, off], test_keys=False) == (
+    assert smoke.turnstile_log([START, ON, START, off], turnstile="real") == (
         False, "Turnstile off (no ANKI_CATALOG_TURNSTILE_SECRET)")
-    assert smoke.turnstile_log([START], test_keys=False)[1] == "no 'Turnstile:' line in the log since the last start"
-    assert smoke.turnstile_log([START, ON, *PROBES], test_keys=False)[1] == "no 'Turnstile probe: secret' line yet"
+    assert smoke.turnstile_log([START], turnstile="real")[1] == "no 'Turnstile:' line in the log since the last start"
+    assert smoke.turnstile_log([START, ON, *PROBES], turnstile="real")[1] == "no 'Turnstile probe: secret' line yet"
     rejected = ("WARNING security: Turnstile probe: secret failed after 0.1 s: ValueError('Cloudflare rejected "
                 "ANKI_CATALOG_TURNSTILE_SECRET')")
-    assert "Cloudflare rejected" in smoke.turnstile_log([START, ON, *PROBES, rejected], test_keys=False)[1]
+    assert "Cloudflare rejected" in smoke.turnstile_log([START, ON, *PROBES, rejected], turnstile="real")[1]
     unreachable = PROBES[2].replace("ok in 0.20 s: HTTP 200, success True", "failed after 10.0 s: ConnectTimeout('')")
-    assert not smoke.turnstile_log([START, ON, unreachable, REAL], test_keys=False)[0]
+    assert not smoke.turnstile_log([START, ON, unreachable, REAL], turnstile="real")[0]
     session = "WARNING bootstrap: No ANKI_CATALOG_SESSION_SECRET: every restart makes the Turnstile passes invalid"
-    assert smoke.turnstile_log([START, ON, session, *PROBES, REAL], test_keys=False)[1].endswith(
+    assert smoke.turnstile_log([START, ON, session, *PROBES, REAL], turnstile="real")[1].endswith(
         "no ANKI_CATALOG_SESSION_SECRET")
+
+
+def test_turnstile_log_off() -> None:
+    assert smoke.turnstile_log([START, "INFO bootstrap: Turnstile: off"], turnstile="off") == (True, "off")
+    assert smoke.turnstile_log([START, ON, *PROBES, TEST], turnstile="off") == (
+        False, "Turnstile on (site key 0x4AAA), expected off")
+    half = "WARNING bootstrap: Turnstile: off (no ANKI_CATALOG_TURNSTILE_SITE_KEY)"
+    assert not smoke.turnstile_log([START, half], turnstile="off")[0]
+    assert not smoke.turnstile_log([START], turnstile="off")[0]
+
+
+def test_get_target_turnstile() -> None:
+    assert get_target("production").turnstile == "real" and get_target("staging").turnstile == "off"
 
 
 def test_verify_pass() -> None:
