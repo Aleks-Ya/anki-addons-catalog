@@ -552,7 +552,7 @@ def test_sitemap_and_robots(make_client: Any) -> None:
     robots = client.get("/robots.txt").text
     assert "Sitemap: https://example.org/sitemap.xml" in robots
     assert "Disallow: /admin/" in robots and "Disallow: /addon/*/alternatives" in robots
-    assert "Disallow: /addon-id" in robots
+    assert "Disallow: /find" in robots
 
 
 def test_healthz(make_client: Any) -> None:
@@ -773,25 +773,27 @@ def test_human_date() -> None:
     assert human_date("soon") == "soon"
 
 
-def test_addon_id_field_only_when_browsing(make_client: Any) -> None:
+def test_find_field_only_when_browsing(make_client: Any) -> None:
     client = make_client()
-    assert 'action="/addon-id"' in client.get("/search").text
-    assert 'action="/addon-id"' not in client.get("/search", params={"q": "kanji"}).text
+    assert 'action="/find"' in client.get("/search").text
+    assert 'action="/find"' not in client.get("/search", params={"q": "kanji"}).text
 
 
-def test_addon_id_suggestions(make_client: Any) -> None:
+def test_find_suggestions(make_client: Any) -> None:
     client = make_client()
-    assert [a["id"] for a in client.get("/api/addon-ids", params={"prefix": str(KANJI)}).json()] == [KANJI]
-    assert client.get("/api/addon-ids", params={"prefix": "x"}).json() == []
+    assert [a["id"] for a in client.get("/api/suggest", params={"q": str(KANJI)}).json()] == [KANJI]
+    assert client.get("/api/suggest", params={"q": "kanji"}).json() == [{"id": KANJI, "title": "Kanji Helper"}]
+    assert client.get("/api/suggest", params={"q": "x"}).json() == []
 
 
 @pytest.mark.parametrize(("typed", "target"), [
     (str(KANJI), f"/addon/{KANJI}"),
     (f" https://ankiweb.net/shared/info/{KANJI}?x=1 ", f"/addon/{KANJI}"),
+    ("review heatmap", f"/addon/{HEATMAP}"),
+    ("heatmap  plugin", "/search?kw=heatmap+plugin"),
     ("", "/search"),
-    ("kanji", "/search"),
 ])
-def test_addon_id_form_redirects(make_client: Any, typed: str, target: str) -> None:
-    response = make_client().get("/addon-id", params={"id": typed}, follow_redirects=False)
+def test_find_form_redirects(make_client: Any, typed: str, target: str) -> None:
+    response = make_client().get("/find", params={"addon": typed}, follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == target
