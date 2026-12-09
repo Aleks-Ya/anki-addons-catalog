@@ -128,6 +128,7 @@ async def test_addon_index_and_suggestions(counting: CountingCatalog) -> None:
     assert ids == [KANJI]
     assert len(await service.suggest_addons(str(KANJI)[:2], limit=3)) == 3
     assert await service.suggest_addons("999999") == []
+    assert [a["id"] for a in await service.suggest_addons("06")] == [KANJI_COPY]  # digits from the end of the id
     assert [a["id"] for a in await service.suggest_addons(" HEATmap ")] == [HEATMAP, FORK, FORK_OF_FORK]
     assert [a["id"] for a in await service.suggest_addons("plus heatmap")] == [FORK_OF_FORK]
     assert [a["id"] for a in await service.suggest_addons("heatmap revived")] == [FORK]
@@ -136,8 +137,8 @@ async def test_addon_index_and_suggestions(counting: CountingCatalog) -> None:
     assert await service.suggest_addons("no such addon") == []
 
 
-async def test_suggestions_put_the_exact_title_first(counting: CountingCatalog,
-                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+async def test_suggestions_put_the_best_match_first(counting: CountingCatalog,
+                                                    monkeypatch: pytest.MonkeyPatch) -> None:
     service = CatalogService(counting)
     index = [{"id": 1, "title": "Heatmap Plus"}, {"id": 2, "title": "Heatmap"}, {"id": 3, "title": "Big Heatmap"}]
 
@@ -145,6 +146,8 @@ async def test_suggestions_put_the_exact_title_first(counting: CountingCatalog,
         return index
     monkeypatch.setattr(service, "addon_index", stub)
     assert [a["id"] for a in await service.suggest_addons("heatmap")] == [2, 1, 3]
+    index = [{"id": 1255, "title": "Better Rated"}, {"id": 5512, "title": "Worse Rated"}]
+    assert [a["id"] for a in await service.suggest_addons("55")] == [5512, 1255]  # the id that starts with them first
 
 
 async def test_addon_by_title(counting: CountingCatalog) -> None:

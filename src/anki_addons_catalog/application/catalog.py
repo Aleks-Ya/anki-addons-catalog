@@ -171,12 +171,14 @@ class CatalogService:
         return [a["id"] for a in await self.addon_index()]
 
     async def suggest_addons(self, text: str, limit: int = 10) -> list[dict[str, Any]]:
-        """Suggestions for what a visitor typed: digits match the start of an addon id; words match titles that
-        contain all of them, ignoring case, the exact title first. Best rated first; none for text shorter than
-        MIN_TITLE_CHARS."""
+        """Suggestions for what a visitor typed: digits match anywhere in an addon id, the ids that start with them
+        first; words match titles that contain all of them, ignoring case, the exact title first. Otherwise best
+        rated first; none for words shorter than MIN_TITLE_CHARS."""
         text = text.strip()
         if text.isdecimal():
-            return [a for a in await self.addon_index() if str(a["id"]).startswith(text)][:limit]
+            found = [a for a in await self.addon_index() if text in str(a["id"])]
+            found.sort(key=lambda a: not str(a["id"]).startswith(text))  # stable: keeps the rating order otherwise
+            return found[:limit]
         if len(text) < MIN_TITLE_CHARS:
             return []
         wanted = text.casefold()
