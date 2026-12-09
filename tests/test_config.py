@@ -63,6 +63,12 @@ def test_client_ip_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     assert (s.client_ip_header, s.proxy_hops, s.forwarded_allow_ips) == ("cf-connecting-ip", 2, "10.0.0.0/8")
 
 
+def test_data_dir_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
+    assert settings().data_dir == "/data"
+    monkeypatch.setenv("ANKI_CATALOG_DATA_DIR", "/mnt/volume")
+    assert settings().data_dir == "/mnt/volume"
+
+
 def test_proxy_hops_must_be_positive() -> None:
     with pytest.raises(ValueError, match="proxy_hops"):
         settings(proxy_hops=0)

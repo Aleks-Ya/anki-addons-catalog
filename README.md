@@ -75,8 +75,9 @@ Anthropic SDK directly.
 | `ANKI_CATALOG_SESSION_SECRET` | random | Key that signs the "human verified" cookie; set it so the cookie survives restarts |
 | `ANKI_CATALOG_PASS_TTL_SECONDS` | `3600` | How long a passed bot check lasts |
 | `ANKI_CATALOG_ADMIN_TOKEN` | | Password of the usage page `/admin/usage` (any user name); the page is off when unset |
-| `ANKI_CATALOG_USAGE_DB` | in memory | SQLite file with the usage counters; when unset and `/data` is writable, the in-memory counters are saved to `/data/usage.sqlite3` |
-| `ANKI_CATALOG_USAGE_SAVE_SECONDS` | `300` | How often the counters are saved to `/data` (also on shutdown) |
+| `ANKI_CATALOG_USAGE_DB` | in memory | SQLite file with the usage counters; when unset and the data directory is writable, the in-memory counters are saved to `usage.sqlite3` there |
+| `ANKI_CATALOG_DATA_DIR` | `/data` | The mounted volume for that file; empty: none |
+| `ANKI_CATALOG_USAGE_SAVE_SECONDS` | `300` | How often the counters are saved to the data directory (also on shutdown) |
 | `ANKI_CATALOG_QUESTION_DAYS` | `90` | How long the AI question log (`/admin/questions`) keeps questions |
 | `ANKI_CATALOG_LOG_LEVEL` | `INFO` | Logs go to stderr |
 | `ANKI_CATALOG_CLIENT_IP_HEADER` | `x-forwarded-for` | Header with the visitor's IP (for the rate limit), e.g. `cf-connecting-ip` behind the Cloudflare proxy; empty: the TCP peer address |

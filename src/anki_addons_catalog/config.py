@@ -70,6 +70,7 @@ class Settings(BaseSettings):
     pass_ttl_seconds: int = 3600
 
     usage_db: str | None = None
+    data_dir: str = "/data"  # a mounted volume for the backup of the in-memory usage database; empty: none
     usage_save_seconds: int = 300
     question_days: int = 90
     admin_token: SecretStr | None = None
