@@ -77,6 +77,11 @@ def test_health() -> None:
     assert smoke.health(200, '{"status": "ok", "version": "0.7.0"}', "0.7.0") == (True, "version 0.7.0")
     assert not smoke.health(200, '{"status": "ok", "version": "0.6.0"}', "0.7.0")[0]
     assert not smoke.health(503, "<html>Starting</html>", "0.7.0")[0]
+    with_commit = '{"status": "ok", "version": "0.7.0", "commit": "abc1234def"}'
+    assert smoke.health(200, with_commit, "0.7.0", "abc1234def") == (True, "version 0.7.0, commit abc1234")
+    assert smoke.health(200, with_commit, "0.7.0", "fff") == (False, "commit abc1234def, expected fff")
+    assert smoke.health(200, with_commit, "0.7.0")[0]  # local_check: no expected commit
+    assert smoke.health(200, '{"status": "ok", "version": "0.7.0"}', "0.7.0", "abc") == (True, "version 0.7.0")
 
 
 def test_contains_and_status() -> None:

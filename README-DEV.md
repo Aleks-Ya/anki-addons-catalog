@@ -30,10 +30,14 @@ budgets (`ANKI_CATALOG_DAILY_BUDGET_USD`, `ANKI_CATALOG_MONTHLY_BUDGET_USD`) app
 ## Run in Docker
 
 ```bash
-docker build -t anki-addons-catalog .
+docker build --build-arg GIT_SHA=$(git rev-parse HEAD) -t anki-addons-catalog .
 docker run -p 7860:7860 -e ANTHROPIC_API_KEY anki-addons-catalog
-curl http://localhost:7860/healthz
+curl http://localhost:7860/healthz              # the version and the commit
 ```
+
+The image listens on `PORT` (7860 by default), so a host that sets `PORT` works without other settings, e.g.
+`docker run -e PORT=8080 -p 8080:8080 …`. The `Dockerfile` pins the Python and uv images by version (and Python by
+digest), so every build of a commit uses the same images. `/push` updates the pins (`.claude/skills/push/docker_pins.py`).
 
 ## Test and lint
 
@@ -170,8 +174,8 @@ To create it again:
 
 Staging differs from production:
 
-- Production builds the commit again. `uv.lock` pins the dependencies, but the base images in the `Dockerfile` can
-  change between the two builds.
+- Production builds the commit again. `uv.lock` and the `Dockerfile` pin the dependencies and the images, but HF's
+  layer cache can reuse an old image (the build check of `/deploy` finds that).
 - The custom domain and the Storage Bucket are not configured, so staging does not test them. Turnstile is off, so
   staging does not test it at all. Usage counters reset on restart.
 - The Space sleeps after 48 hours without visits and wakes on the next visit or deploy, so the first page can be slow.

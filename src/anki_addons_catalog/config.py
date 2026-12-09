@@ -24,10 +24,13 @@ MODEL_ALIASES = {"sonnet": "claude-sonnet-5-5", "haiku": "claude-haiku-5-5"}
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="ANKI_CATALOG_", env_file=".env", extra="ignore")
+    model_config = SettingsConfigDict(env_prefix="ANKI_CATALOG_", env_file=".env", extra="ignore",
+                                      populate_by_name=True)
 
     host: str = "127.0.0.1"
-    port: int = 8000
+    # Container hosts set PORT; ANKI_CATALOG_PORT and --port (by the field name) win over it
+    port: int = Field(default=8000, validation_alias=AliasChoices("ANKI_CATALOG_PORT", "PORT"))
+    commit: str | None = None  # the git commit of the image, from the Docker build arg GIT_SHA
     public_url: str = "https://www.anki-addons-catalog.com"
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     client_ip_header: str = "x-forwarded-for"  # the visitor's address, e.g. cf-connecting-ip; empty: the TCP peer
@@ -74,6 +77,11 @@ class Settings(BaseSettings):
     usage_save_seconds: int = 300
     question_days: int = 90
     admin_token: SecretStr | None = None
+
+    @field_validator("commit")
+    @classmethod
+    def _empty_commit_is_none(cls, value: str | None) -> str | None:
+        return value.strip() or None if value is not None else None
 
     @field_validator("model")
     @classmethod

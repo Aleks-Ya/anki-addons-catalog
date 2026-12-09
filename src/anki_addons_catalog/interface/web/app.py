@@ -92,6 +92,7 @@ class WebContext:
     monthly_budget_usd: float = 0.0
     usage_save_seconds: int = 0
     client_ip: ClientIp = field(default_factory=ClientIp)
+    commit: str | None = None
 
 
 def _static_hashes() -> dict[str, str]:
@@ -265,7 +266,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
     @app.get("/healthz")
     async def healthz() -> JSONResponse:
-        return JSONResponse({"status": "ok", "version": __version__})
+        return JSONResponse({"status": "ok", "version": __version__, **({"commit": ctx.commit} if ctx.commit else {})})
 
     @app.get("/", response_class=HTMLResponse)
     async def index(request: Request) -> HTMLResponse:

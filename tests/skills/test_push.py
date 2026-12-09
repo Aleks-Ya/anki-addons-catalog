@@ -1,3 +1,7 @@
+from pathlib import Path
+
+import docker_pins
+import pytest
 import sonar
 
 
@@ -32,3 +36,57 @@ def test_findings_newest_first() -> None:
         "2026-11-01 hotspot/LOW python:S5332 src/c.py:7 Use https",
         "2026-10-01 MINOR python:S1192 src/a.py:3 Define a constant",
     ]
+
+
+DOCKERFILE = """FROM python:3.13.9-slim@sha256:aaa
+
+COPY --from=ghcr.io/astral-sh/uv:0.13.1 /uv /usr/local/bin/uv
+RUN uv sync
+"""
+
+
+def test_docker_pins_parse() -> None:
+    assert docker_pins.pins(DOCKERFILE) == ("3.13.9-slim", "sha256:aaa", "0.13.1")
+    unpinned = "FROM python:3.13-slim\nCOPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv\n"
+    assert docker_pins.pins(unpinned) == ("3.13-slim", None, "latest")
+    assert docker_pins.minor_of("3.13.9-slim") == "3.13" and docker_pins.minor_of("3.13-slim") == "3.13"
+    with pytest.raises(ValueError):
+        docker_pins.pins("FROM debian\n")
+
+
+def test_docker_pins_newest_slim() -> None:
+    tags = [{"name": "3.13.9-slim", "digest": "sha256:a"}, {"name": "3.13.18-slim", "digest": "sha256:b"},
+            {"name": "3.13.19-slim-bookworm", "digest": "sha256:c"}, {"name": "3.14.1-slim", "digest": "sha256:d"},
+            {"name": "3.13.20", "digest": "sha256:e"}, {"name": "3.13.21-slim"}]
+    assert docker_pins.newest_slim(tags, "3.13") == ("3.13.18-slim", "sha256:b")
+    assert docker_pins.newest_slim(tags, "3.12") is None
+
+
+def test_docker_pins_replace_keeps_the_rest() -> None:
+    updated = docker_pins.replace_pins(DOCKERFILE, "3.13.18-slim", "sha256:bbb", "0.13.13")
+    assert updated == DOCKERFILE.replace("3.13.9-slim@sha256:aaa", "3.13.18-slim@sha256:bbb").replace(
+        "uv:0.13.1 ", "uv:0.13.13 ")
+    assert docker_pins.pins(updated) == ("3.13.18-slim", "sha256:bbb", "0.13.13")
+
+
+def test_docker_pins_up_to_date(tmp_path: Path, monkeypatch: pytest.MonkeyPatch,
+                                capsys: pytest.CaptureFixture[str]) -> None:
+    file = tmp_path / "Dockerfile"
+    file.write_text(DOCKERFILE)
+    monkeypatch.setattr(docker_pins, "slim_tags", lambda minor: [{"name": "3.13.9-slim", "digest": "sha256:aaa"}])
+    monkeypatch.setattr(docker_pins, "get_json", lambda url: {"tag_name": "0.13.1"})
+    assert docker_pins.main(str(file)) == 0 and file.read_text() == DOCKERFILE
+    monkeypatch.setattr(docker_pins, "get_json", lambda url: {"tag_name": "0.13.13"})
+    assert docker_pins.main(str(file)) == 1 and "uv: 0.13.1 -> 0.13.13" in capsys.readouterr().out
+    assert docker_pins.pins(file.read_text()) == ("3.13.9-slim", "sha256:aaa", "0.13.13")
+
+
+def test_docker_pins_lookup_failure(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    import urllib.error
+    file = tmp_path / "Dockerfile"
+    file.write_text(DOCKERFILE)
+
+    def offline(minor: str) -> list[dict[str, str]]:
+        raise urllib.error.URLError("offline")
+    monkeypatch.setattr(docker_pins, "slim_tags", offline)
+    assert docker_pins.main(str(file)) == 2 and file.read_text() == DOCKERFILE

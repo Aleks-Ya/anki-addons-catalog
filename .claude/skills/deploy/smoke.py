@@ -61,14 +61,21 @@ def fetch(url: str, headers: dict[str, str], timeout: int = 60, form: dict[str, 
         return 0, str(e)
 
 
-def health(status: int, body: str, version: str) -> Check:
+def health(status: int, body: str, version: str, sha: str | None = None) -> Check:
+    """Checks /healthz: the version of the deployed commit, and the commit itself when the image knows it (a build
+    with the GIT_SHA build arg; HF builds don't have it)."""
     try:
         data = json.loads(body)
     except ValueError:
         return False, f"HTTP {status}, not JSON: {body[:200]}"
     if data.get("status") != "ok" or data.get("version") != version:
         return False, f"HTTP {status}, {data}, expected version {version}"
-    return True, f"version {version}"
+    commit = data.get("commit")
+    if commit is None:
+        return True, f"version {version}"
+    if sha is not None and commit != sha:
+        return False, f"commit {commit}, expected {sha}"
+    return True, f"version {version}, commit {commit[:7]}"
 
 
 def contains(status: int, body: str, text: str, what: str) -> Check:
@@ -234,9 +241,9 @@ def checks(sha: str, space: Target, pages: list[str], question: str | None) -> l
         return fetch(space.site + path, headers, timeout)
 
     version = version_at(sha)
-    results = [("healthz", health(*get("/healthz"), version))]
+    results = [("healthz", health(*get("/healthz"), version, sha))]
     if space.domain:
-        results.append(("domain healthz", health(*fetch(space.domain + "/healthz", {}), version)))
+        results.append(("domain healthz", health(*fetch(space.domain + "/healthz", {}), version, sha)))
     search = get("/search?q=image+occlusion")
     results += [
         ("home", contains(*get("/"), "Highest rated", "'Highest rated'")),
