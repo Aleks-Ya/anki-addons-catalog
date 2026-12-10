@@ -50,16 +50,18 @@ a.tag:hover { border-color: var(--pico-primary); color: var(--pico-primary); }
 .info summary::-webkit-details-marker { display: none; }
 .info summary::after { display: none; }
 .info summary:hover, .info[open] summary { color: var(--pico-primary); }
-.info > p { position: absolute; z-index: 10; top: 1.6rem; left: 0; width: min(22rem, 80vw); margin: 0; padding: .6rem .8rem;
+.info > div { position: absolute; z-index: 10; top: 1.6rem; left: 0; width: min(22rem, 80vw); margin: 0; padding: .6rem .8rem;
             font-size: .85rem; font-weight: normal; line-height: 1.4; white-space: normal; text-align: start;
             color: var(--pico-dropdown-color); background: var(--pico-dropdown-background-color);
             border: var(--pico-border-width) solid var(--pico-dropdown-border-color);
             border-radius: var(--pico-border-radius); box-shadow: var(--pico-dropdown-box-shadow); }
 .actions .info { position: static; }  /* the note opens under the whole row, so it never leaves the screen */
-.actions .info > p { top: 100%; left: 0; width: min(22rem, 100%); }
+.actions .info > div { top: 100%; left: 0; width: min(22rem, 100%); }
 th.with-info { position: relative; }  /* the note opens to the left from the cell's right edge: */
 th.with-info .info { position: static; }  /* the Package column is the last one */
-th.with-info .info > p { top: 100%; left: auto; right: 0; }
+th.with-info .info > div { top: 100%; left: auto; right: 0; }
+.info > div p { margin: 0 0 .5rem; font-size: inherit; font-weight: normal; }  /* not bold in a <th> */
+.info > div p:last-child { margin-bottom: 0; }
 .facts { margin-bottom: 2rem; }
 .facts article { margin: 0; }
 .facts dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
