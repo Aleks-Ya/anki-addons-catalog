@@ -31,9 +31,9 @@ changes) work without AI.
 ## Architecture
 
 ```
-Browser ──> www.anki-addons-catalog.com (Cloudflare DNS → HuggingFace custom domain)
+Browser ──> www.anki-addons-catalog.com (Cloudflare DNS → the host; today a HuggingFace custom domain)
               │
-              HF Space "Ya-Alex/anki-addons-catalog" (Docker, FastAPI)
+              Docker container (FastAPI); today on the HF Space "Ya-Alex/anki-addons-catalog"
               ├── HTML pages (Jinja2)          ── MCP tools ──┐
               └── /api/ask (Server-Sent Events)                │
                     └── Claude tool-use loop ── MCP tools ─────┤
@@ -51,13 +51,13 @@ Anthropic SDK directly.
 
 | Variable | Default | Meaning |
 |---|---|---|
-| `ANTHROPIC_API_KEY` | | Claude API key (a Space secret) |
+| `ANTHROPIC_API_KEY` | | Claude API key (a secret) |
 | `ANKI_CATALOG_HOST` / `ANKI_CATALOG_PORT` | `127.0.0.1` / `8000` | HTTP binding (`0.0.0.0` / `7860` in Docker); without `ANKI_CATALOG_PORT` the port comes from `PORT`, as container hosts set it |
 | `ANKI_CATALOG_COMMIT` | | The git commit, shown by `/healthz`; the Docker build sets it from the build arg `GIT_SHA` |
 | `ANKI_CATALOG_PUBLIC_URL` | `https://www.anki-addons-catalog.com` | Base URL for the sitemap and canonical links |
 | `ANKI_CATALOG_MCP_URL` | | A remote MCP server endpoint (e.g. `http://localhost:8000/mcp`); unset runs the MCP server in-process |
 | `ANKI_MCP_*` | | Settings of the in-process MCP server, e.g. `ANKI_MCP_REFRESH_INTERVAL_SECONDS` (see the [MCP server](https://github.com/Aleks-Ya/anki-addons-mcp)) |
-| `HF_TOKEN` | | HuggingFace token (a Space secret) for downloading the dataset; also sent to a remote MCP server |
+| `HF_TOKEN` | | HuggingFace token (a secret) for downloading the dataset; also sent to a remote MCP server |
 | `ANKI_CATALOG_MCP_TIMEOUT_SECONDS` | `120` | MCP read timeout (covers a Space waking up) |
 | `ANKI_CATALOG_MCP_KEEPALIVE_SECONDS` | `600` | Ping a remote MCP server this often to keep its Space awake; `0` disables |
 | `ANKI_CATALOG_MCP_CACHE_TTL_SECONDS` | `3600` | Cache of MCP results for the plain pages |
@@ -75,7 +75,7 @@ Anthropic SDK directly.
 | `ANKI_CATALOG_TURNSTILE_SITE_KEY` / `_TURNSTILE_SECRET` | | Cloudflare Turnstile bot check for AI search; disabled when unset |
 | `ANKI_CATALOG_SESSION_SECRET` | random | Key that signs the "human verified" cookie; set it so the cookie survives restarts |
 | `ANKI_CATALOG_PASS_TTL_SECONDS` | `3600` | How long a passed bot check lasts |
-| `ANKI_CATALOG_ADMIN_TOKEN` | | Password of the usage page `/admin/usage` (any user name); the page is off when unset |
+| `ANKI_CATALOG_ADMIN_TOKEN` | | Password of the admin pages `/admin/usage`, `/admin/status` and `/admin/client-ip` (any user name); they are off when unset |
 | `ANKI_CATALOG_USAGE_DB` | in memory | SQLite file with the usage counters; when unset and the data directory is writable, the in-memory counters are saved to `usage.sqlite3` there |
 | `ANKI_CATALOG_DATA_DIR` | `/data` | The mounted volume for that file; empty: none |
 | `ANKI_CATALOG_USAGE_SAVE_SECONDS` | `300` | How often the counters are saved to the data directory (also on shutdown) |
