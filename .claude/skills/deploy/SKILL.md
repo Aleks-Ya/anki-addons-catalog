@@ -184,7 +184,8 @@ if any check fails:
   custom domain on production), must return your public address, not the fake one and not an internal one of the
   proxy. Otherwise every visitor can fake the address and skip the rate limit, or all visitors share one limit: set
   `ANKI_CATALOG_PROXY_HOPS` or `ANKI_CATALOG_CLIENT_IP_HEADER` from the headers in the detail (README-DEV, "Visitor
-  IP"). A 404 means the deployed version has no such page (before 0.12.0) or the site has no
+  IP"). On the custom domain a shared limit also passes ("one shared limit on …"): HF's proxy passes no visitor IP
+  there, so production sets `ANKI_CATALOG_CLIENT_IP_HOSTS` to the `hf.space` hostname. A 404 means the deployed version has no such page (before 0.12.0) or the site has no
   `ANKI_CATALOG_ADMIN_TOKEN`.
 - If the deployed commit changed a page, add `--page <path>=<text>` (repeatable) with a text the change shows; it
   must return 200 and contain the text.

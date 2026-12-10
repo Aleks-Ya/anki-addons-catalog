@@ -135,7 +135,7 @@ def site_key(status: int, body: str, turnstile: str) -> Check:
     if turnstile == "off":
         return (True, "off") if not key else (False, f"{key}, expected none: Turnstile should be off")
     if not key:
-        return False, "empty: Turnstile is off, see the Turnstile log check"
+        return False, "empty: Turnstile is off, see the Turnstile check"
     if (key == TEST_SITE_KEY) != (turnstile == "test"):
         expected = "the test site key" if turnstile == "test" else "the real site key, not the test one"
         return False, f"{key}, expected {expected}"
@@ -206,19 +206,26 @@ def answer(events: list[tuple[str, Any]], token_var: str) -> Check:
     return True, f"{cards['count']} cards, {summaries} with a summary"
 
 
-def client_ip(status: int, body: str) -> Check:
+def client_ip(status: int, body: str, shared_ok: bool = False) -> Check:
     """Checks /admin/client-ip, asked with a fake X-Forwarded-For: the app must take the address the proxy saw, not
-    the visitor's fake one, and not a proxy's internal one (all visitors would share one rate limit)."""
+    the visitor's fake one, and not a proxy's internal one (all visitors would share one rate limit). With
+    `shared_ok`, a shared limit also passes: on a hostname whose proxy passes no address (HF's custom domain), the app
+    gives all its visitors one key (ANKI_CATALOG_CLIENT_IP_HOSTS), which a fake address can't change."""
     if status == 404:
         return False, "HTTP 404: no /admin/client-ip (a version before it?) or no ANKI_CATALOG_ADMIN_TOKEN on the host"
     try:
         data = json.loads(body)
+        if data.get("shared"):
+            if shared_ok:
+                return True, f"one shared limit on {data.get('host')}: the proxy passes no visitor IP there"
+            return False, f"all visitors on {data.get('host')} share one limit: add it to ANKI_CATALOG_CLIENT_IP_HOSTS"
         address = ipaddress.ip_address(data["client_ip"])
-    except (ValueError, KeyError, TypeError):
+    except (ValueError, KeyError, TypeError, AttributeError):
         return False, f"HTTP {status}: {body[:200]}"
     detail = f"{address} ({data.get('source')}), headers {data.get('headers')}"
     if str(address) == FAKE_IP:
-        return False, f"the visitor's fake address: {detail}; set ANKI_CATALOG_PROXY_HOPS or _CLIENT_IP_HEADER"
+        return False, (f"the visitor's fake address: {detail}; set ANKI_CATALOG_PROXY_HOPS or _CLIENT_IP_HEADER, or "
+                       "ANKI_CATALOG_CLIENT_IP_HOSTS when the proxy passes no address on this hostname")
     if not address.is_global:
         return False, f"not a public address: {detail}; set ANKI_CATALOG_PROXY_HOPS or _CLIENT_IP_HEADER"
     return True, detail
@@ -261,10 +268,10 @@ def checks(sha: str, space: Target, pages: list[str], question: str | None) -> l
             results += [("MCP server", mcp_status(data)), ("Turnstile", turnstile_status(data, space.turnstile))]
     else:
         results.append(("status", (False, f"no {space.admin_token_var} in .env")))
-    for name, base in (("client IP", space.site), ("domain client IP", space.domain)):
+    for name, base, shared_ok in (("client IP", space.site, False), ("domain client IP", space.domain, True)):
         if base and login:
             fake = {"X-Forwarded-For": FAKE_IP}
-            results.append((name, client_ip(*fetch(base + "/admin/client-ip", headers | login | fake))))
+            results.append((name, client_ip(*fetch(base + "/admin/client-ip", headers | login | fake), shared_ok)))
         elif base:
             results.append((name, (False, f"no {space.admin_token_var} in .env")))
     if space.turnstile == "test":

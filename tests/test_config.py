@@ -59,8 +59,10 @@ def test_client_ip_settings_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANKI_CATALOG_CLIENT_IP_HEADER", "cf-connecting-ip")
     monkeypatch.setenv("ANKI_CATALOG_PROXY_HOPS", "2")
     monkeypatch.setenv("ANKI_CATALOG_FORWARDED_ALLOW_IPS", "10.0.0.0/8")
+    monkeypatch.setenv("ANKI_CATALOG_CLIENT_IP_HOSTS", "a.hf.space,b.hf.space")
     s = settings()
     assert (s.client_ip_header, s.proxy_hops, s.forwarded_allow_ips) == ("cf-connecting-ip", 2, "10.0.0.0/8")
+    assert s.client_ip_hosts == "a.hf.space,b.hf.space"
 
 
 def test_data_dir_from_env(monkeypatch: pytest.MonkeyPatch) -> None:
