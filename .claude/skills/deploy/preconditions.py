@@ -1,23 +1,16 @@
-"""Check what /deploy needs before it picks a version: the Space remote, and a tree with nothing uncommitted.
+"""Check what /deploy needs before it picks a version: the host's own checks (e.g. its git remote), and a tree with
+nothing uncommitted.
 
 Usage: uv run python preconditions.py <production|staging>
 Run from the repository root. Prints one "PASS|FAIL <check>: <detail>" line per check. Exits 0 when all pass, 1 when
-the Space remote is missing (stop), and 2 when only uncommitted changes fail: only commits can be deployed, so ask
+a check of the host fails (stop), and 2 when only uncommitted changes fail: only commits can be deployed, so ask
 whether to commit them first.
 """
-import subprocess
 import sys
 
-from space import Target, get_target, git
-
-Check = tuple[bool, str]
-
-
-def remote(space: Target) -> Check:
-    result = subprocess.run(["git", "remote", "get-url", space.remote], check=False, capture_output=True, text=True)
-    if result.returncode == 0:
-        return True, result.stdout.strip()
-    return False, f"add it with: git remote add {space.remote} https://huggingface.co/spaces/{space.space}"
+from host import Check
+from repo import git
+from target import get_target
 
 
 def committed(status: str) -> Check:
@@ -25,16 +18,16 @@ def committed(status: str) -> Check:
     return not status, ", ".join(line.strip() for line in status.splitlines()) or "clean tree"
 
 
-def exit_code(remote_ok: bool, clean: bool) -> int:
-    return 1 if not remote_ok else 0 if clean else 2
+def exit_code(host_ok: bool, clean: bool) -> int:
+    return 1 if not host_ok else 0 if clean else 2
 
 
 def main(name: str) -> int:
-    space = get_target(name)
-    results = [("remote", remote(space)), ("committed", committed(git("status", "--porcelain")))]
-    for check, (ok, detail) in results:
+    host_checks = get_target(name).host.preconditions()
+    clean = committed(git("status", "--porcelain"))
+    for check, (ok, detail) in [*host_checks, ("committed", clean)]:
         print(f"{'PASS' if ok else 'FAIL'} {check}: {detail}")
-    return exit_code(results[0][1][0], results[1][1][0])
+    return exit_code(all(ok for _, (ok, _) in host_checks), clean[0])
 
 
 if __name__ == "__main__":

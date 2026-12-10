@@ -1,15 +1,15 @@
-"""Smoke-test the Space after /deploy: health and version, the main pages, the MCP server, Turnstile and optionally
-AI search.
+"""Smoke-test the site after /deploy: health and version, the main pages, the MCP server, Turnstile and optionally
+AI search. It reads the site only, so it works on any host.
 
 Usage: uv run python smoke.py <target-sha> <production|staging> [--page <path>[=<text>]]... [--ask <question>]
-Run from the repository root. Reads the stored HF token (staging is private) and the admin password from `.env`
-itself, so no secret appears in a command or in the output. Prints one "PASS|FAIL <check>: <detail>" line per check
-and exits 0 when all pass, 1 otherwise.
+Run from the repository root. Gets the headers the host needs (on HF the stored token for the private staging
+Space) and reads the admin password from `.env` itself, so no secret appears in a command or in the output. Prints
+one "PASS|FAIL <check>: <detail>" line per check and exits 0 when all pass, 1 otherwise.
 --page also checks a page the deployed commit changed: it must return 200 and, with `=<text>`, contain the text.
 A --page path may have a query: the text starts at the "=" after the last parameter's value, e.g.
 --page "/search?q=kanji=Ask the AI".
 The MCP server and Turnstile checks read /admin/status as the admin, not a host's log. The MCP server must run
-in-process. Turnstile must be as the target sets it (`space.py`). On production it is on with the real keys: the
+in-process. Turnstile must be as the target sets it (`target.py`). On production it is on with the real keys: the
 search page has the real site key, and the status says "on" with the probe checks of siteverify and of the secret
 done and ok. With Cloudflare's test keys, which pass every token, /api/verify must also issue a pass for a dummy
 token. On staging it is off: the search page has no site key, and the status says "off".
@@ -28,13 +28,14 @@ import urllib.parse
 import urllib.request
 from typing import Any
 
-from space import Target, get_target, git, hf_token, version_at
+from host import Check
+from repo import git, version_at
+from target import Target, get_target
 
 ADDON = 1374772155  # Image Occlusion Enhanced
 TEST_SITE_KEY = "1x00000000000000000000AA"  # Cloudflare's always-pass test site key
 FAKE_IP = "203.0.113.7"  # a documentation address, sent as X-Forwarded-For: the app must not take it
 TURNSTILE_REQUIRED = ("HTTPS siteverify, default", "secret")  # the probe checks that decide whether Turnstile works
-Check = tuple[bool, str]
 _SITE_KEY = re.compile(r'data-site-key="([^"]*)"')
 # A path with an optional query whose values hold no "=", then an optional "=<text>".
 _PAGE = re.compile(r"(?P<path>[^?=]*(\?[^=&]*=[^=&]*(&[^=&]*=[^=&]*)*)?)(=(?P<text>.*))?", re.DOTALL)
@@ -100,7 +101,7 @@ def about(status: int, body: str, version: str | None) -> Check:
 def status_json(status: int, body: str) -> tuple[dict[str, Any] | None, str]:
     """The /admin/status answer, or None and why not."""
     if status == 404:
-        return None, "HTTP 404: no /admin/status (a version before it?) or no ANKI_CATALOG_ADMIN_TOKEN on the Space"
+        return None, "HTTP 404: no /admin/status (a version before it?) or no ANKI_CATALOG_ADMIN_TOKEN on the host"
     try:
         data = json.loads(body)
     except ValueError:
@@ -120,7 +121,7 @@ def mcp_status(data: dict[str, Any]) -> Check:
     if server is None:
         return False, f"no MCP server in /admin/status: {data}"
     if server != "in-process":
-        return False, f"remote MCP server {server}: the Space variable ANKI_CATALOG_MCP_URL is set"
+        return False, f"remote MCP server {server}: the setting ANKI_CATALOG_MCP_URL is set"
     return True, ", ".join(["in-process", *notes])
 
 
@@ -194,7 +195,7 @@ def parse_sse(text: str) -> list[tuple[str, Any]]:
 def answer(events: list[tuple[str, Any]], token_var: str) -> Check:
     names = [name for name, _ in events if name != "text"]
     if names == ["verify"]:
-        return False, f"asked for Turnstile: the local {token_var} is not the Space's ANKI_CATALOG_ADMIN_TOKEN"
+        return False, f"asked for Turnstile: the local {token_var} is not the site's ANKI_CATALOG_ADMIN_TOKEN"
     errors = [data for name, data in events if name == "error"]
     if errors:
         return False, f"error: {errors[0]}"
@@ -209,7 +210,7 @@ def client_ip(status: int, body: str) -> Check:
     """Checks /admin/client-ip, asked with a fake X-Forwarded-For: the app must take the address the proxy saw, not
     the visitor's fake one, and not a proxy's internal one (all visitors would share one rate limit)."""
     if status == 404:
-        return False, "HTTP 404: no /admin/client-ip (a version before it?) or no ANKI_CATALOG_ADMIN_TOKEN on the Space"
+        return False, "HTTP 404: no /admin/client-ip (a version before it?) or no ANKI_CATALOG_ADMIN_TOKEN on the host"
     try:
         data = json.loads(body)
         address = ipaddress.ip_address(data["client_ip"])
@@ -232,9 +233,7 @@ def env_value(text: str, name: str) -> str | None:
 
 
 def checks(sha: str, space: Target, pages: list[str], question: str | None) -> list[tuple[str, Check]]:
-    headers = {}
-    if space.private:
-        headers["X-HF-Authorization"] = f"Bearer {hf_token()}"  # the Space proxy; Authorization stays for the admin
+    headers = space.host.headers()  # Authorization stays free for the admin login
 
     def get(path: str, timeout: int = 60) -> tuple[int, str]:
         return fetch(space.site + path, headers, timeout)

@@ -29,7 +29,8 @@ from pathlib import Path
 from typing import Any
 
 sys.path.insert(0, str(Path(__file__).parents[1] / "deploy"))
-from smoke import Check, about, answer, contains, env_value, fetch, health, ok_status, page_spec, parse_sse
+from host import Check
+from smoke import about, answer, contains, env_value, fetch, health, ok_status, page_spec, parse_sse
 
 MAX_QUESTIONS = 3
 ADDON = 1374772155  # Image Occlusion Enhanced
