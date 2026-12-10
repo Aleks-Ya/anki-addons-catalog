@@ -244,7 +244,7 @@ def test_addon_page_downloads_newest_package(make_client: Any) -> None:
     assert PACKAGE_URL.format(KANJI, f"66-{KANJI}.ankiaddon") not in html  # no branch lists it
     assert html.count('aria-label="About the download"') == 2  # the button and the Package column
     assert f"Tools → Add-ons → Get Add-ons…, then enter the code <code>{KANJI}</code>." in html
-    assert "Tools → Add-ons → Install from file…" in html
+    assert "applies to them.</p>\n    <p>To install a downloaded file, use Tools → Add-ons → Install from file…</p>" in html
 
 
 @pytest.mark.parametrize("addon_id", [OCCLUSION, HEATMAP])  # a package without a URL; no package

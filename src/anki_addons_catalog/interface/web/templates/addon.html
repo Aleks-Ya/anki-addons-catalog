@@ -5,9 +5,9 @@
 {% block head %}<link rel="canonical" href="{{ public_url }}/addon/{{ a.id }}">{% endblock %}
 {% block content %}
 {% macro download_info(addon_id) %}<details class="info"><summary aria-label="About the download" title="About the download">ⓘ</summary>
-  <p>The best way to install an addon is in Anki: Tools → Add-ons → Get Add-ons…, then enter the code <code>{{ addon_id }}</code>.
-    These files are copies from the catalog's data. They can be older than the files on AnkiWeb. The author's license applies to them.
-    To install a downloaded file, use Tools → Add-ons → Install from file…</p></details>{% endmacro %}
+  <div><p>The best way to install an addon is in Anki: Tools → Add-ons → Get Add-ons…, then enter the code <code>{{ addon_id }}</code>.</p>
+    <p>These files are copies from the catalog's data. They can be older than the files on AnkiWeb. The author's license applies to them.</p>
+    <p>To install a downloaded file, use Tools → Add-ons → Install from file…</p></div></details>{% endmacro %}
 <hgroup>
   <h1>{{ w.title }}</h1>
   <p>AnkiWeb addon <code>{{ a.id }}</code>
