@@ -95,27 +95,72 @@ quick exit, but still cost money: in November 2026 they were more than half of t
 - A cached answer: on load the page asks `/api/ask?cached=1`, which returns only a cached answer, or a `not_cached`
   event that shows the button. A cached answer costs nothing, so this request skips Turnstile and the rate limit.
 
-## Deploy to a HuggingFace Space
+## Deploy
 
-Space: https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog
+The site is one Docker container built from the `Dockerfile`, so any host that runs a container can serve it. Today
+it runs on a HuggingFace Space (see [On HuggingFace](#on-huggingface)).
 
-1. Create a Space with the **Docker** SDK. The YAML header of `README.md` configures it (`sdk: docker`,
-   `app_port: 7860`).
-2. In the Space settings, add the secrets `ANTHROPIC_API_KEY`, `HF_TOKEN` (a fine-grained read-only token, see
-   [MCP server](#mcp-server)), `ANKI_CATALOG_TURNSTILE_SECRET`,
-   `ANKI_CATALOG_SESSION_SECRET`, `ANKI_CATALOG_ADMIN_TOKEN` (e.g. `openssl rand -hex 32` for both) and the variable
-   `ANKI_CATALOG_TURNSTILE_SITE_KEY`. Optionally adjust `ANKI_CATALOG_DAILY_BUDGET_USD`,
-   `ANKI_CATALOG_MONTHLY_BUDGET_USD` (keep it under the workspace spend limit in the Claude Console) and
-   `ANKI_CATALOG_RATE_LIMIT_PER_HOUR`.
-3. Push the repository:
-   ```bash
-   git remote add space https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog
-   git push space main
-   ```
+### What the host must provide
 
-To deploy to an existing Space, use the skill `/deploy`. CI does not deploy.
+- **Image:** `docker build --build-arg GIT_SHA=$(git rev-parse HEAD) .`, so that `/healthz` shows the commit. A host
+  can also build the image itself from the repository, as HF does, but then it may not pass the commit.
+- **Port:** the app listens on `PORT` (7860 in the image), so a host that sets `PORT` needs no other setting.
+- **One instance, always on:** the rate limiter, the answer cache, the spend-limit pause and, without
+  `ANKI_CATALOG_SESSION_SECRET`, the key of the Turnstile passes live in memory. Two instances would double the
+  limits. A host that stops the instance when nobody visits makes the next visitor wait for a start.
+- **Memory:** about 320 MB with the dataset loaded (see [MCP server](#mcp-server)); give it at least 512 MB.
+- **Start:** the in-process MCP server downloads the dataset (about 20 MB) from the HF Hub. `/healthz` answers at
+  once; the first pages wait for the dataset.
+- **Outgoing network:** the Anthropic API, the HF Hub (`huggingface.co` and its CDN) and, when Turnstile is on,
+  Cloudflare's siteverify at `challenges.cloudflare.com`.
+- **Visitor IP:** the header and the number of proxy hops of the host's proxy (see [Visitor IP](#visitor-ip)).
+- **Volume (optional):** keeps the usage counters and the AI question log over restarts (see
+  [Usage statistics](#usage-statistics)). The container runs as uid 1000, which must be able to write to it.
+- **Health check:** `GET /healthz` returns `{"status": "ok", "version": …, "commit": …}`.
+- **Shutdown:** on SIGTERM the app saves the usage counters and stops; the few seconds that hosts wait before
+  SIGKILL are enough.
 
-Run one replica: the rate limiter and the caches live in memory and reset on restart.
+### Settings
+
+Production uses these settings; [Configuration](README.md#configuration) lists all of them with their defaults.
+
+| Setting | Kind | Value |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | secret | a Claude API key |
+| `HF_TOKEN` | secret | optional: a fine-grained read-only token, see [MCP server](#mcp-server) |
+| `ANKI_CATALOG_ADMIN_TOKEN` | secret | the admin password, e.g. `openssl rand -hex 32` |
+| `ANKI_CATALOG_SESSION_SECRET` | secret | the key of the Turnstile passes, e.g. `openssl rand -hex 32` |
+| `ANKI_CATALOG_TURNSTILE_SECRET` | secret | see [Cloudflare Turnstile](#cloudflare-turnstile) |
+| `ANKI_CATALOG_TURNSTILE_SITE_KEY` | plain | see [Cloudflare Turnstile](#cloudflare-turnstile) |
+| `ANKI_CATALOG_PUBLIC_URL` | plain | the site's address, when it is not `https://www.anki-addons-catalog.com` |
+| `ANKI_CATALOG_CLIENT_IP_HEADER`, `ANKI_CATALOG_PROXY_HOPS` | plain | when the host's proxy needs it, see [Visitor IP](#visitor-ip) |
+| `ANKI_CATALOG_USAGE_DB` or `ANKI_CATALOG_DATA_DIR` | plain | with a volume, see [Usage statistics](#usage-statistics) |
+
+Optionally adjust `ANKI_CATALOG_DAILY_BUDGET_USD`, `ANKI_CATALOG_MONTHLY_BUDGET_USD` (keep it under the workspace
+spend limit in the Claude Console) and `ANKI_CATALOG_RATE_LIMIT_PER_HOUR`.
+
+### Deploy and check
+
+Deploy with the skill `/deploy` (`/deploy staging` first); CI does not deploy. It picks a commit, deploys it, waits
+until the host runs it and smoke-tests the site. The smoke test reads only the site (`/healthz`, the pages,
+`/admin/status` and `/admin/client-ip`), so it works on any host. What depends on the host is behind the interface in
+`.claude/skills/deploy/host.py`, with one module per host (`hf.py` for HuggingFace). For a new host, write a module
+with a class that implements `Host`, and change the targets in `.claude/skills/deploy/target.py`.
+
+### Move to another host
+
+1. Create the service from the image, with the [settings](#settings).
+2. Set the visitor IP to match the host's proxy, e.g. `ANKI_CATALOG_CLIENT_IP_HEADER=cf-connecting-ip` behind the
+   Cloudflare proxy (see [Visitor IP](#visitor-ip)).
+3. Attach a volume and copy `usage.sqlite3` from the HF bucket to it (see [Usage statistics](#usage-statistics)).
+4. Add the host's module and targets to `/deploy`, deploy to staging and check that the smoke test passes.
+5. Add the new hostname to the Turnstile widget, and check on `/admin/status` that the probe reaches siteverify. Then
+   turn Turnstile on (see [Cloudflare Turnstile](#cloudflare-turnstile)).
+6. Point the `www` DNS record at the new host (see [Custom domain](#custom-domain-wwwanki-addons-catalogcom)).
+7. When the new host serves the site, pause the HF Space.
+
+Neither the MCP server nor the dataset needs a change: the app runs the MCP server in-process and reads the dataset
+from the HF Hub on any host.
 
 ### Visitor IP
 
@@ -138,7 +183,146 @@ It returns the address the app uses (`client_ip`), the setting and the proxy hea
 must be your own public address, not the fake one and not an internal one of the proxy. The `/deploy` smoke test
 checks this.
 
-### Staging
+### Usage statistics
+
+`/admin/usage` shows keyword searches, AI questions by outcome (answered, cached, failed, blocked), AI spend and
+page views per UTC day. It asks for a login: any user name, password `ANKI_CATALOG_ADMIN_TOKEN`; without that
+secret the page is off. With the same login, `/admin/status` returns as JSON what the app runs with: version,
+commit, start time, model, usage storage, the MCP server and dataset date, the number of "Catalog unavailable"
+pages since the start, and the Turnstile state with the last probe's results. The `/deploy` smoke test reads it, so
+it needs no access to a host's logs. The same login lets scripts ask the AI search without Turnstile, e.g. the
+`/deploy` smoke test:
+
+```bash
+curl -sN -u "admin:$ANKI_CATALOG_ADMIN_TOKEN" "https://ya-alex-anki-addons-catalog.hf.space/api/ask?q=kanji"
+```
+
+`/admin/questions` logs every AI question for `ANKI_CATALOG_QUESTION_DAYS` days, without the visitor's IP: the
+question, outcome (answered, cached, failed, refused, budget, unavailable, cancelled), tokens, cost, duration, the
+answer and a trace of each model round with its tool calls and arguments (tool results only by size). Each question
+has a detail page. For your own analysis, download all of them as JSON Lines:
+
+```bash
+curl -su "admin:$ANKI_CATALOG_ADMIN_TOKEN" https://ya-alex-anki-addons-catalog.hf.space/admin/questions.jsonl \
+  | jq -r 'select(.outcome == "answered") | [.asked_at, .rounds, .cost_usd, .query] | @tsv'
+```
+
+Or download `usage.sqlite3` from the volume and query the `questions` table with `sqlite3`.
+
+The counters persist on a volume:
+- A disk volume: set `ANKI_CATALOG_USAGE_DB=<volume>/usage.sqlite3`. SQLite writes to the file in place, so a crash
+  loses nothing. The startup log says "Usage statistics: <volume>/usage.sqlite3".
+- A volume that cannot update a file in place, like HF's Storage Bucket: set `ANKI_CATALOG_DATA_DIR` to its mount
+  path (default `/data`). The counters then live in an in-memory SQLite database: it is restored from
+  `usage.sqlite3` in that directory on start and written back as a whole every `ANKI_CATALOG_USAGE_SAVE_SECONDS` and
+  on shutdown. A crash loses at most that interval; a damaged file is logged and replaced. The startup log says
+  "Usage statistics: saved to /data/usage.sqlite3". When the setting is given but the path is not a writable
+  directory, the startup log has a warning.
+
+The daily and monthly budgets resume from the restored counters. Without a volume the counters reset on restart. To
+move the counters to another volume, copy `usage.sqlite3`: the saved file is a normal SQLite database, so
+`ANKI_CATALOG_USAGE_DB` can point to it.
+
+### Change the AI model
+
+Set `ANKI_CATALOG_MODEL` to `haiku` (Claude Haiku 5.5) or `sonnet` (Claude Sonnet 5.5, the default) and restart the
+app (on HF, changing a Space variable restarts the Space). The prices for the daily budget and the question log, and
+whether the server-side refusal fallback is sent, follow the model (`MODELS` in `config.py`). The startup log
+confirms the switch: "Claude model: claude-haiku-5-5 ($0.1/$0.5 per MTok, effort low, fallbacks off)".
+`/admin/questions` shows which model answered each question, so the cost and answers of both models can be compared.
+
+To support a new model, add it to `MODELS` with the prices from the
+[pricing page](https://platform.claude.com/docs/en/about-claude/pricing), and point an alias at it if it replaces
+one. Any other model ID also works when all four `ANKI_CATALOG_PRICE_*_PER_MTOK` settings are set.
+
+### Cloudflare Turnstile
+
+Cloudflare dashboard → **Turnstile** → **Add widget**: the site's hostnames (today `anki-addons-catalog.com`, which
+allows `www` too, and `ya-alex-anki-addons-catalog.hf.space`), mode **Managed**. Don't add `localhost`: Cloudflare
+advises against it for production keys, and the test keys in `.env.example` work locally. Put the site key into the
+setting `ANKI_CATALOG_TURNSTILE_SITE_KEY` and the secret key of the **same** widget into the secret
+`ANKI_CATALOG_TURNSTILE_SECRET`. The widget sends the action `ask`, and the app rejects tokens for another action.
+
+The startup log has one `Turnstile:` line: `on (site key …)`, `off` (neither setting is set), or a warning
+`off (no ANKI_CATALOG_TURNSTILE_SECRET)` (or `…_SITE_KEY`) when only one of the two is set. Another warning says
+when `ANKI_CATALOG_SESSION_SECRET` is missing: then every restart makes the visitors' passes invalid.
+
+When the widget cannot run, the page shows "The human check failed (error …)" with Cloudflare's
+[error code](https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/), e.g.
+110200: the page's hostname is not on the widget's list. "The human check could not load" means the browser did not
+load the Turnstile script (a content blocker or a network error).
+
+When a visitor sees "The check failed", the log has a `Turnstile siteverify` warning:
+- `failed after … s: ConnectTimeout(…)` (or another exception): the app could not reach Cloudflare. The app tries
+  twice.
+- `rejected the token: error-codes ['invalid-input-secret']`: `ANKI_CATALOG_TURNSTILE_SECRET` is wrong.
+  `invalid-input-response` or `timeout-or-duplicate`: the token was invalid, expired or used already.
+- `answered HTTP …`: Cloudflare returned an error page.
+- `accepted a token for another action`: the token came from a widget with another `action`.
+
+When Turnstile is on, the app also tests its connection to Cloudflare at startup and after a network error (at most
+every 10 minutes). It logs one `Turnstile probe:` line per check: DNS, TCP to each address of
+`challenges.cloudflare.com`, siteverify over the default route, IPv4 and IPv6 (with Cloudflare's test secret), and
+`https://www.cloudflare.com/`. The `secret` check sends the real secret with a dummy token: `accepted by Cloudflare`
+means the secret is right, a `Cloudflare rejected ANKI_CATALOG_TURNSTILE_SECRET` warning means it is wrong. The
+results of the last probe are also on `/admin/status`, where the `/deploy` smoke test reads them.
+
+### MCP server
+
+By default the catalog runs the [anki-addons-mcp](https://github.com/Aleks-Ya/anki-addons-mcp) server in-process (a
+PyPI dependency, pinned to an exact version in `pyproject.toml`) and talks to it over MCP's in-memory transport. The
+server downloads the latest dataset snapshot (about 20 MB) from the HF Hub on start, keeps it in memory with a
+full-text index (the whole app takes about 320 MB), reads older snapshots from disk when a page needs them, and
+checks for a new dataset hourly. The startup log says "MCP server: in-process", then "Dataset loaded". Its settings
+come from its own `ANKI_MCP_*` variables. Upgrade the pinned version with the skill `/update-mcp`: it reviews what
+the new release changed, proposes how the app should use it and changes the app only after your approval.
+`HF_TOKEN` (a fine-grained read token, https://huggingface.co/settings/tokens) makes the dataset downloads count
+against your account's rate limit instead of the shared IP's.
+
+The catalog does not call the [MCP Space](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp) by default: the HF
+proxy answered the catalog Space's requests to it with HTTP 429 (HF's HTML error page, without `RateLimit`
+headers), for hours and then in bursts, and the site showed "Catalog temporarily unavailable". It depends on the
+catalog Space's outgoing IP, which other Spaces share, not on the catalog's own traffic or its token: the same calls
+from another Space or an HF Job got through, hundreds per second. HF offers no private network or fixed outgoing IP
+for Spaces.
+
+`ANKI_CATALOG_MCP_URL` (`--mcp-url`) switches to a remote MCP server, such as a local one for development or the MCP
+Space (`https://ya-alex-anki-addons-mcp.hf.space/mcp`). The startup log then says "MCP server: <url>, …". The
+catalog sends `HF_TOKEN` with every request: to a `*.hf.space` URL in the `X-HF-Authorization` header, which the
+Space proxy reads and strips (as the Gradio client does), to other hosts in `Authorization`. It also pings the
+server's `/healthz` every `ANKI_CATALOG_MCP_KEEPALIVE_SECONDS` so that its Space does not go to sleep.
+
+### On HuggingFace
+
+The site runs on the Space https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog. To create it again:
+
+1. Create a Space with the **Docker** SDK. The YAML header of `README.md` configures it (`sdk: docker`,
+   `app_port: 7860`).
+2. In the Space settings, add the [settings](#settings): secrets as Space secrets, the others as Space variables.
+3. Attach a private Storage Bucket (e.g. `Ya-Alex/anki-addons-catalog-data`) read-write at `/data`, for the usage
+   counters. It fits in the free storage allowance.
+4. Push the repository:
+   ```bash
+   git remote add space https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog
+   git push space main
+   ```
+
+How HF differs from other hosts:
+- A change of a Space variable or secret restarts the Space.
+- HF builds the image itself, with the Space variables as the only build args, so `/healthz` shows no commit. Its
+  layer cache can serve an old image while the runtime reports the new commit: `/deploy` checks the build log and
+  offers a factory rebuild.
+- The Storage Bucket cannot update a file in place, so the app keeps the counters in memory and saves them to
+  `/data/usage.sqlite3` (see [Usage statistics](#usage-statistics)).
+- A Space cannot reach Cloudflare's siteverify: the HTTPS request times out, which the Turnstile probe on
+  `/admin/status` shows. That is why staging runs without Turnstile.
+- AI search does not work inside the iframe on the huggingface.co Space page: the browser does not send the
+  `SameSite=Strict` pass cookie to a site in a cross-site iframe. It works on the custom domain and on the `hf.space`
+  address.
+- The proxy adds one `X-Forwarded-For` entry, so the [Visitor IP](#visitor-ip) defaults fit.
+- The logs are on the **Logs** tab of the Space page.
+
+#### Staging
 
 The private Space `Ya-Alex/anki-addons-catalog-staging` runs any commit before it goes to production. Deploy to it
 with `/deploy staging`. Private means that only you can open it, so crawlers stay out. Turnstile is off on staging:
@@ -180,62 +364,7 @@ Staging differs from production:
   staging does not test it at all. Usage counters reset on restart.
 - The Space sleeps after 48 hours without visits and wakes on the next visit or deploy, so the first page can be slow.
 
-### Change the AI model
-
-Set the Space variable `ANKI_CATALOG_MODEL` to `haiku` (Claude Haiku 5.5) or `sonnet` (Claude Sonnet 5.5, the
-default); the Space restarts. The prices for the daily budget and the question log, and whether the server-side
-refusal fallback is sent, follow the model (`MODELS` in `config.py`). The startup log confirms the switch:
-"Claude model: claude-haiku-5-5 ($0.1/$0.5 per MTok, effort low, fallbacks off)". `/admin/questions` shows which
-model answered each question, so the cost and answers of both models can be compared.
-
-To support a new model, add it to `MODELS` with the prices from the
-[pricing page](https://platform.claude.com/docs/en/about-claude/pricing), and point an alias at it if it replaces
-one. Any other model ID also works when all four `ANKI_CATALOG_PRICE_*_PER_MTOK` settings are set.
-
-### Usage statistics
-
-`/admin/usage` shows keyword searches, AI questions by outcome (answered, cached, failed, blocked), AI spend and
-page views per UTC day. It asks for a login: any user name, password `ANKI_CATALOG_ADMIN_TOKEN`; without that
-secret the page is off. With the same login, `/admin/status` returns as JSON what the app runs with: version,
-commit, start time, model, usage storage, the MCP server and dataset date, the number of "Catalog unavailable"
-pages since the start, and the Turnstile state with the last probe's results. The `/deploy` smoke test reads it, so
-it needs no access to a host's logs. The same login lets scripts ask the AI search without Turnstile, e.g. the `/deploy` smoke
-test:
-
-```bash
-curl -sN -u "admin:$ANKI_CATALOG_ADMIN_TOKEN" "https://ya-alex-anki-addons-catalog.hf.space/api/ask?q=kanji"
-```
-
-`/admin/questions` logs every AI question for `ANKI_CATALOG_QUESTION_DAYS` days, without the visitor's IP: the
-question, outcome (answered, cached, failed, refused, budget, unavailable, cancelled), tokens, cost, duration, the
-answer and a trace of each model round with its tool calls and arguments (tool results only by size). Each question
-has a detail page. For your own analysis, download all of them as JSON Lines:
-
-```bash
-curl -su "admin:$ANKI_CATALOG_ADMIN_TOKEN" https://ya-alex-anki-addons-catalog.hf.space/admin/questions.jsonl \
-  | jq -r 'select(.outcome == "answered") | [.asked_at, .rounds, .cost_usd, .query] | @tsv'
-```
-
-Or download `usage.sqlite3` from the bucket and query the `questions` table with `sqlite3`.
-
-The counters persist when a Storage Bucket is mounted at `/data`: in the Space settings, attach a private
-bucket (e.g. `Ya-Alex/anki-addons-catalog-data`) read-write at `/data`. The bucket fits in the free storage allowance.
-A bucket mount cannot update a file in place, as SQLite does, so the counters live in an in-memory SQLite database:
-it is restored from `/data/usage.sqlite3` on start and written back as a whole every
-`ANKI_CATALOG_USAGE_SAVE_SECONDS` and on shutdown. A crash loses at most that interval; a damaged file is logged and
-replaced. The daily and monthly budgets resume from the restored counters. Without a volume the counters reset on restart. The
-startup log says "Usage statistics: saved to /data/usage.sqlite3".
-
-On another host:
-- A real disk volume: set `ANKI_CATALOG_USAGE_DB=<volume>/usage.sqlite3`. SQLite writes to the file in place, so a
-  crash loses nothing. The startup log says "Usage statistics: <volume>/usage.sqlite3".
-- A volume that cannot update a file in place, like HF's bucket: set `ANKI_CATALOG_DATA_DIR` to its mount path. When
-  the setting is given but the path is not a writable directory, the startup log has a warning, and the counters
-  reset on restart.
-- To keep the counters, copy `usage.sqlite3` from the bucket to the new volume. The saved file is a normal SQLite
-  database, so `ANKI_CATALOG_USAGE_DB` can point to it.
-
-### Custom domain (www.anki-addons-catalog.com)
+#### Custom domain (www.anki-addons-catalog.com)
 
 HuggingFace serves a Space on a subdomain only, so the site lives at `www.anki-addons-catalog.com` and the apex
 redirects to it.
@@ -254,67 +383,6 @@ redirects to it.
    `https://anki-addons-catalog.com/` and `http://anki-addons-catalog.com/` (both should redirect).
 
 The Space must be public for visitors to see it on the custom domain.
-
-### Cloudflare Turnstile
-
-Cloudflare dashboard → **Turnstile** → **Add widget**: hostnames `anki-addons-catalog.com` (this allows `www` too)
-and `ya-alex-anki-addons-catalog.hf.space`, mode **Managed**. Don't add `localhost`: Cloudflare advises against it for
-production keys, and the test keys in `.env.example` work locally. Put the site key into the Space variable
-`ANKI_CATALOG_TURNSTILE_SITE_KEY` and the secret key of the **same** widget into the Space secret
-`ANKI_CATALOG_TURNSTILE_SECRET`. The widget sends the action `ask`, and the app rejects tokens for another action.
-
-AI search does not work inside the iframe on the huggingface.co Space page: the browser does not send the
-`SameSite=Strict` pass cookie to a site in a cross-site iframe. It works on the custom domain and on the `hf.space`
-address.
-
-The startup log has one `Turnstile:` line: `on (site key …)`, `off` (neither setting is set), or a warning
-`off (no ANKI_CATALOG_TURNSTILE_SECRET)` (or `…_SITE_KEY`) when only one of the two is set. Another warning says
-when `ANKI_CATALOG_SESSION_SECRET` is missing: then every restart makes the visitors' passes invalid.
-
-When the widget cannot run, the page shows "The human check failed (error …)" with Cloudflare's
-[error code](https://developers.cloudflare.com/turnstile/troubleshooting/client-side-errors/error-codes/), e.g.
-110200: the page's hostname is not on the widget's list. "The human check could not load" means the browser did not
-load the Turnstile script (a content blocker or a network error).
-
-When a visitor sees "The check failed", the Space log has a `Turnstile siteverify` warning:
-- `failed after … s: ConnectTimeout(…)` (or another exception): the app could not reach Cloudflare. The app tries
-  twice.
-- `rejected the token: error-codes ['invalid-input-secret']`: `ANKI_CATALOG_TURNSTILE_SECRET` is wrong.
-  `invalid-input-response` or `timeout-or-duplicate`: the token was invalid, expired or used already.
-- `answered HTTP …`: Cloudflare returned an error page.
-- `accepted a token for another action`: the token came from a widget with another `action`.
-
-When Turnstile is on, the app also tests its connection to Cloudflare at startup and after a network error (at most
-every 10 minutes). It logs one `Turnstile probe:` line per check: DNS, TCP to each address of
-`challenges.cloudflare.com`, siteverify over the default route, IPv4 and IPv6 (with Cloudflare's test secret), and
-`https://www.cloudflare.com/`. The `secret` check sends the real secret with a dummy token: `accepted by Cloudflare`
-means the secret is right, a `Cloudflare rejected ANKI_CATALOG_TURNSTILE_SECRET` warning means it is wrong. The
-results of the last probe are also on `/admin/status`, where the `/deploy` smoke test reads them.
-
-### MCP server
-
-By default the catalog runs the [anki-addons-mcp](https://github.com/Aleks-Ya/anki-addons-mcp) server in-process (a
-PyPI dependency, pinned to an exact version in `pyproject.toml`) and talks to it over MCP's in-memory transport. The
-server downloads the latest dataset snapshot (about 20 MB) from the HF Hub on start, keeps it in memory with a
-full-text index (the whole app takes about 320 MB), reads older snapshots from disk when a page needs them, and
-checks for a new dataset hourly. The startup log says "MCP server: in-process", then "Dataset loaded". Its settings
-come from its own `ANKI_MCP_*` variables. Upgrade the pinned version with the skill `/update-mcp`: it reviews what
-the new release changed, proposes how the app should use it and changes the app only after your approval.
-`HF_TOKEN` (a fine-grained read token, https://huggingface.co/settings/tokens) makes the dataset downloads count
-against your account's rate limit instead of the shared IP's.
-
-The catalog does not call the [MCP Space](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp) by default: the HF
-proxy answered the catalog Space's requests to it with HTTP 429 (HF's HTML error page, without `RateLimit`
-headers), for hours and then in bursts, and the site showed "Catalog temporarily unavailable". It depends on the
-catalog Space's outgoing IP, which other Spaces share, not on the catalog's own traffic or its token: the same calls
-from another Space or an HF Job got through, hundreds per second. HF offers no private network or fixed outgoing IP
-for Spaces.
-
-`ANKI_CATALOG_MCP_URL` (`--mcp-url`) switches to a remote MCP server, such as a local one for development or the MCP
-Space (`https://ya-alex-anki-addons-mcp.hf.space/mcp`). The startup log then says "MCP server: <url>, …". The
-catalog sends `HF_TOKEN` with every request: to a `*.hf.space` URL in the `X-HF-Authorization` header, which the
-Space proxy reads and strips (as the Gradio client does), to other hosts in `Authorization`. It also pings the
-server's `/healthz` every `ANKI_CATALOG_MCP_KEEPALIVE_SECONDS` so that its Space does not go to sleep.
 
 ## Release a new version
 

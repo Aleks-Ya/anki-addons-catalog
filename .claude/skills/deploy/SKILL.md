@@ -7,7 +7,7 @@ disable-model-invocation: true
 
 # deploy
 
-Deploy a version of `main` to the host (today a HuggingFace Space, README-DEV.md → "Deploy to a HuggingFace Space")
+Deploy a version of `main` to the host (today a HuggingFace Space, README-DEV.md → "Deploy")
 and verify that the host runs the deployed commit. The user picks the version: usually the development head of `main`
 (local or on GitHub) or the latest release (the commit `/release` made before switching to the next `.dev0` version),
 but any commit can be deployed, pushed to GitHub or not. It deploys commits only: when step 1 finds uncommitted
@@ -41,7 +41,7 @@ exists) and `committed` (nothing is uncommitted, else the files).
 
 - Exit 0: continue with step 2.
 - Exit 1: a check of the host failed. Stop and point the user to what the script prints (on HF: the
-  `git remote add` command) and to the setup in README-DEV.md.
+  `git remote add` command) and to README-DEV.md → "On HuggingFace".
 - Exit 2: there are uncommitted changes, and only commits can be deployed. Stop and use AskUserQuestion, with the
   files in the question, e.g. "These changes are not committed and would not be deployed: M src/app.py. Commit them
   first?". Options, with no default:
