@@ -164,7 +164,7 @@ To create it again:
 
    Don't add the Turnstile settings: the `/deploy staging` smoke test expects Turnstile to be off. To test Turnstile
    on a host that can reach siteverify, use Cloudflare's test keys from `.env.example`, and set `turnstile="test"` for
-   the target in `.claude/skills/deploy/space.py`, so the smoke test expects them.
+   the target in `.claude/skills/deploy/target.py`, so the smoke test expects them.
 
 3. Add the remote and replace the Space's initial commit:
    ```bash

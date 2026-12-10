@@ -1,11 +1,12 @@
 import json
 
-import check_build
-import plan_push
+import hf
 import preconditions
 import pytest
 import smoke
-from space import TARGETS, get_target
+import wait_running
+from host import Host, Status
+from target import TARGETS, get_target
 
 TARGET = "a" * 40
 PREVIOUS = "b" * 40
@@ -17,21 +18,21 @@ def build_log(sha: str, *steps: str) -> list[str]:
 
 
 def test_check_build_fresh(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(check_build, "changed", lambda previous, target, paths: True)
-    assert check_build.check(build_log(TARGET, "--> COPY src /app/src", "DONE 0.2s"), TARGET, PREVIOUS) == []
+    monkeypatch.setattr(hf, "changed", lambda previous, target, paths: True)
+    assert hf.check_build_log(build_log(TARGET, "--> COPY src /app/src", "DONE 0.2s"), TARGET, PREVIOUS) == []
 
 
 def test_check_build_cached_copy_of_changed_files(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(check_build, "changed", lambda previous, target, paths: paths == ["src"])
+    monkeypatch.setattr(hf, "changed", lambda previous, target, paths: paths == ["src"])
     lines = build_log(TARGET, "--> COPY pyproject.toml uv.lock /app/", "CACHED", "--> COPY src /app/src", "CACHED",
                       "--> COPY --from=uv /uv /bin/uv", "CACHED")
-    assert check_build.check(lines, TARGET, PREVIOUS) == [
+    assert hf.check_build_log(lines, TARGET, PREVIOUS) == [
         "'COPY src /app/src' was CACHED although src changed since bbbbbbb"]
 
 
 def test_check_build_other_commit() -> None:
-    assert check_build.check(build_log("c" * 40), TARGET, PREVIOUS) == ["the latest build is for ccccccc, not aaaaaaa"]
-    assert check_build.check([], TARGET, PREVIOUS) == ["no build found in the log"]
+    assert hf.check_build_log(build_log("c" * 40), TARGET, PREVIOUS) == ["the latest build is for ccccccc, not aaaaaaa"]
+    assert hf.check_build_log([], TARGET, PREVIOUS) == ["no build found in the log"]
 
 
 def test_preconditions_committed() -> None:
@@ -47,10 +48,23 @@ def test_preconditions_exit_code(remote_ok: bool, clean: bool, code: int) -> Non
 
 
 def test_get_target() -> None:
-    assert get_target("staging").private and not get_target("production").private
-    assert {t.remote for t in TARGETS.values()} == {"space", "space-staging"}
+    assert get_target("staging").any_branch and not get_target("production").any_branch
+    assert all(isinstance(t.host, Host) and t.name == name for name, t in TARGETS.items())
     with pytest.raises(SystemExit):
         get_target("prod")
+
+
+def test_hf_space_headers(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(hf, "token", lambda: "hf_x")
+    assert hf.HfSpace("space-staging", "o/s", private=True).headers() == {"X-HF-Authorization": "Bearer hf_x"}
+    assert hf.HfSpace("space", "o/p", private=False).headers() == {}
+
+
+@pytest.mark.parametrize(("stage", "state"), [("RUNNING", "running"), ("BUILDING", "starting"),
+                                              ("RUNNING_BUILDING", "starting"), ("APP_STARTING", "starting"),
+                                              ("BUILD_ERROR", "error"), ("RUNTIME_ERROR", "error")])
+def test_hf_state(stage: str, state: str) -> None:
+    assert hf.state(stage) == state
 
 
 @pytest.mark.parametrize(("remote", "stage", "running", "fast_forward", "known", "mode"), [
@@ -63,14 +77,37 @@ def test_get_target() -> None:
 ])
 def test_plan_push_decide(remote: str | None, stage: str, running: str | None, fast_forward: bool, known: bool,
                           mode: str) -> None:
-    assert plan_push.decide(TARGET, remote, stage, running, fast_forward, known) == mode
+    assert hf.decide(TARGET, remote, stage, running, fast_forward, known) == mode
 
 
 def test_plan_push_command() -> None:
-    staging = get_target("staging")
-    assert plan_push.command("push", TARGET, PREVIOUS, staging) == f"git push space-staging {TARGET}:refs/heads/main"
-    assert plan_push.command("rollback", TARGET, PREVIOUS, staging) == (
+    assert hf.command("push", TARGET, PREVIOUS, "space-staging") == f"git push space-staging {TARGET}:refs/heads/main"
+    assert hf.command("rollback", TARGET, PREVIOUS, "space-staging") == (
         f"git push --force-with-lease=refs/heads/main:{PREVIOUS} space-staging {TARGET}:refs/heads/main")
+
+
+class FakeHost:
+    """A host that reports the given statuses in turn."""
+    def __init__(self, *statuses: tuple[str, str | None]) -> None:
+        self.statuses = [Status(stage, sha, hf.state(stage)) for stage, sha in statuses]
+
+    def status(self) -> Status:
+        return self.statuses.pop(0)
+
+
+@pytest.mark.parametrize(("statuses", "restarted", "code"), [
+    ([("RUNNING", PREVIOUS), ("BUILDING", PREVIOUS), ("RUNNING", TARGET)], False, 0),
+    ([("RUNNING", TARGET), ("APP_STARTING", TARGET), ("RUNNING", TARGET)], True, 0),  # the old container first
+    ([("BUILDING", PREVIOUS), ("BUILD_ERROR", TARGET)], False, 1),
+    ([("RUNNING", PREVIOUS)] * 3, False, 2),
+])
+def test_wait_running(monkeypatch: pytest.MonkeyPatch, statuses: list[tuple[str, str | None]], restarted: bool,
+                      code: int) -> None:
+    host = FakeHost(*statuses)
+    monkeypatch.setattr(wait_running, "ATTEMPTS", len(statuses))
+    monkeypatch.setattr(wait_running.time, "sleep", lambda seconds: None)
+    assert wait_running.main(TARGET, host, restarted) == code  # type: ignore[arg-type]
+    assert host.statuses == []
 
 
 def test_health() -> None:
@@ -112,7 +149,7 @@ def test_mcp_status() -> None:
     assert smoke.mcp_status({"mcp": {"server": "in-process", "dataset": None, "catalog_unavailable": 2}}) == (
         True, "in-process, dataset not loaded, 2 'Catalog unavailable' warnings")
     assert smoke.mcp_status({"mcp": {"server": "https://mcp.example/mcp"}})[1] == (
-        "remote MCP server https://mcp.example/mcp: the Space variable ANKI_CATALOG_MCP_URL is set")
+        "remote MCP server https://mcp.example/mcp: the setting ANKI_CATALOG_MCP_URL is set")
     assert not smoke.mcp_status({})[0]
 
 
