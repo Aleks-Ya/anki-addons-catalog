@@ -43,6 +43,17 @@ a.tag:hover { border-color: var(--pico-primary); color: var(--pico-primary); }
 .pager { display: flex; justify-content: space-between; margin-top: 1rem; }
 
 .actions { display: flex; flex-wrap: wrap; gap: .5rem; }
+.info { display: inline-block; position: relative; margin: 0; padding: 0; border: 0; vertical-align: middle; }
+.actions .info { align-self: center; }
+.info summary { display: inline; list-style: none; cursor: pointer; color: var(--pico-muted-color); font-weight: normal; }
+.info summary::-webkit-details-marker { display: none; }
+.info summary::after { display: none; }
+.info summary:hover, .info[open] summary { color: var(--pico-primary); }
+.info > p { position: absolute; z-index: 10; top: 1.6rem; left: 0; width: min(22rem, 80vw); margin: 0; padding: .6rem .8rem;
+            font-size: .85rem; font-weight: normal; line-height: 1.4; white-space: normal; text-align: start;
+            color: var(--pico-dropdown-color); background: var(--pico-dropdown-background-color);
+            border: var(--pico-border-width) solid var(--pico-dropdown-border-color);
+            border-radius: var(--pico-border-radius); box-shadow: var(--pico-dropdown-box-shadow); }
 .facts { margin-bottom: 2rem; }
 .facts article { margin: 0; }
 .facts dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }

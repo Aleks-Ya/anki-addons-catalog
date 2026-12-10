@@ -241,13 +241,16 @@ def test_addon_page_downloads_newest_package(make_client: Any) -> None:
             f'title="250200-{KANJI}.ankiaddon, 1.2 MB">Download .ankiaddon</a>') in html
     assert f'<td><a href="{newest}" rel="noopener" title="250200-{KANJI}.ankiaddon">Download</a> <small>1.2 MB</small></td>' in html
     assert PACKAGE_URL.format(KANJI, f"66-{KANJI}.ankiaddon") not in html  # no branch lists it
+    assert html.count('aria-label="About the download"') == 2  # the button and the Package column
+    assert f"Tools → Add-ons → Get Add-ons…, then enter the code <code>{KANJI}</code>." in html
+    assert "Tools → Add-ons → Install from file…" in html
 
 
 @pytest.mark.parametrize("addon_id", [OCCLUSION, HEATMAP])  # a package without a URL; no package
 def test_addon_page_without_downloadable_package_has_no_link(make_client: Any, addon_id: int) -> None:
     html = make_client().get(f"/addon/{addon_id}").text
     assert "<th>Package</th>" in html
-    assert "Download" not in html
+    assert "Download" not in html and "About the download" not in html
 
 
 def test_addon_page_works_when_packages_fail(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
