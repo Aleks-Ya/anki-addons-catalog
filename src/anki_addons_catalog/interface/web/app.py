@@ -221,6 +221,15 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
         found = await asyncio.gather(*(ctx.catalog.addon(i) for i in ids[:MAX_RELATED]), return_exceptions=True)
         return [{"id": d["id"], "title": d["anki_web"]["title"]} for d in found if not isinstance(d, BaseException)]
 
+    async def downloadable_packages(addon_id: int) -> list[dict[str, Any]]:
+        """The packages of an addon that have a download URL (none when the MCP server reads a local dataset);
+        empty when they fail to load: the addon page works without them."""
+        try:
+            packages = await ctx.catalog.packages(addon_id)
+        except (CatalogUnavailable, ToolFailed):
+            return []
+        return [p for p in packages if p.get("download_url")]
+
     async def mcp_version() -> str | None:
         try:
             return await ctx.catalog_port.server_version()
@@ -417,9 +426,10 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
         if family and relation:
             member = next((m for m in family["members"] if m["id"] == relation["id"]), None)
             parent = (member, relation["evidence"]) if member else None
-        compatibility, versions, original, copies, same_repo = await asyncio.gather(
+        compatibility, versions, original, copies, same_repo, downloads = await asyncio.gather(
             ctx.catalog.compatibility(addon_id, anki) if anki else asyncio.sleep(0, None), anki_versions(),
-            related([copy_of["id"]] if copy_of else []), related(details.get("duplicates") or []), related(shared_with))
+            related([copy_of["id"]] if copy_of else []), related(details.get("duplicates") or []), related(shared_with),
+            downloadable_packages(addon_id))
         return await page(request, "addon.html", a=details, ai_reasons=ai_use_reasons(card.ai_development, card.ai_tags),
                     maintenance=None if isinstance(maintenance, BaseException) else maintenance,
                     similar=[] if isinstance(similar, BaseException) else similar,
@@ -429,7 +439,9 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
                     family=family, parent=parent, best=best_values(family["members"]) if family else {},
                     original=original[0] if original else None, copies=copies, same_repo=same_repo,
                     same_repo_more=len(shared_with) - len(same_repo),
-                    anki=anki, compatibility=compatibility, anki_versions=versions)
+                    anki=anki, compatibility=compatibility, anki_versions=versions,
+                    packages={p["min_point_version"]: p for p in downloads},
+                    newest_package=max(downloads, key=lambda p: p["min_point_version"] or 0, default=None))
 
     @app.get("/addon/{addon_id}/alternatives", response_class=HTMLResponse)
     async def alternatives(request: Request, addon_id: int) -> HTMLResponse:

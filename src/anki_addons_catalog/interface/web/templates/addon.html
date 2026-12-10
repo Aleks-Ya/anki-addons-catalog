@@ -19,6 +19,7 @@
 <p class="actions">
   <a role="button" href="{{ w.addon_page_url }}" target="_blank" rel="noopener">Open on AnkiWeb</a>
   {% if gh and gh.url %}<a role="button" class="secondary" href="{{ gh.url }}" target="_blank" rel="noopener">GitHub</a>{% endif %}
+  {% if newest_package %}<a role="button" class="secondary" href="{{ newest_package.download_url }}" rel="noopener" title="{{ newest_package.file_name }}, {{ newest_package.size_bytes | filesizeformat if newest_package.size_bytes is not none else 'size unknown' }}">Download .ankiaddon</a>{% endif %}
   {% if forum and forum.anki_forum_url %}<a role="button" class="secondary" href="{{ forum.anki_forum_url }}" target="_blank" rel="noopener">Forum topic</a>{% endif %}
   <a role="button" class="outline" href="/addon/{{ a.id }}/alternatives{% if anki %}?anki={{ anki | urlencode }}{% endif %}">Find alternatives</a>
 </p>
@@ -82,8 +83,9 @@
   {% endif %}
   {% if w.branches %}
   <details><summary>Version branches</summary>
-    <table><thead><tr><th>Min Anki</th><th>Max Anki</th><th>Updated</th></tr></thead><tbody>
-    {% for b in w.branches %}<tr><td>{{ b.min_version or "–" }}</td><td>{{ b.max_version or "–" }}</td><td>{{ b.updated or "–" }}</td></tr>{% endfor %}
+    <table><thead><tr><th>Min Anki</th><th>Max Anki</th><th>Updated</th><th>Package</th></tr></thead><tbody>
+    {% for b in w.branches %}{% set p = packages.get(b.min_point_version) %}<tr><td>{{ b.min_version or "–" }}</td><td>{{ b.max_version or "–" }}</td><td>{{ b.updated or "–" }}</td>
+      <td>{% if p %}<a href="{{ p.download_url }}" rel="noopener" title="{{ p.file_name }}">Download</a>{% if p.size_bytes is not none %} <small>{{ p.size_bytes | filesizeformat }}</small>{% endif %}{% else %}–{% endif %}</td></tr>{% endfor %}
     </tbody></table>
   </details>
   {% endif %}

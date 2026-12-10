@@ -13,11 +13,12 @@ from anki_addons_catalog.adapters.mcp.catalog import McpCatalog
 from anki_addons_catalog.application.catalog import CatalogService
 from anki_addons_catalog.bootstrap import create_app
 from anki_addons_catalog.config import Settings
+from anki_addons_catalog.domain.errors import ToolFailed
 from anki_addons_catalog.domain.models import LlmTurn, SearchFilters, ToolCall, Usage
 from anki_addons_catalog.interface.web.app import search_url
 from anki_addons_catalog.interface.web.security import PASS_COOKIE, HumanCheck
 from tests.conftest import FakeLlm
-from tests.fixtures import FORK, FORK_OF_FORK, HEATMAP, KANJI, KANJI_COPY, OCCLUSION
+from tests.fixtures import FORK, FORK_OF_FORK, HEATMAP, KANJI, KANJI_COPY, OCCLUSION, PACKAGE_URL
 
 
 def settings(**overrides: Any) -> Settings:
@@ -103,8 +104,6 @@ def test_home_link_preview_title(make_client: Any) -> None:
 
 
 def test_link_preview_without_addon_count(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
-    from anki_addons_catalog.domain.errors import ToolFailed
-
     async def failing(self: CatalogService) -> int:
         raise ToolFailed("get_statistics", "Unavailable")
 
@@ -233,6 +232,32 @@ def test_addon_page_shows_virus_scan(make_client: Any, addon_id: int, scan: str)
 
 def test_addon_page_without_package_has_no_virus_scan(make_client: Any) -> None:
     assert "Virus scan" not in make_client().get(f"/addon/{HEATMAP}").text
+
+
+def test_addon_page_downloads_newest_package(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{KANJI}").text
+    newest = PACKAGE_URL.format(KANJI, f"250200-{KANJI}.ankiaddon")
+    assert (f'<a role="button" class="secondary" href="{newest}" rel="noopener" '
+            f'title="250200-{KANJI}.ankiaddon, 1.2 MB">Download .ankiaddon</a>') in html
+    assert f'<td><a href="{newest}" rel="noopener" title="250200-{KANJI}.ankiaddon">Download</a> <small>1.2 MB</small></td>' in html
+    assert PACKAGE_URL.format(KANJI, f"66-{KANJI}.ankiaddon") not in html  # no branch lists it
+
+
+@pytest.mark.parametrize("addon_id", [OCCLUSION, HEATMAP])  # a package without a URL; no package
+def test_addon_page_without_downloadable_package_has_no_link(make_client: Any, addon_id: int) -> None:
+    html = make_client().get(f"/addon/{addon_id}").text
+    assert "<th>Package</th>" in html
+    assert "Download" not in html
+
+
+def test_addon_page_works_when_packages_fail(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fail(self: CatalogService, addon_id: int) -> None:
+        raise ToolFailed("get_addon_packages", "boom")
+
+    monkeypatch.setattr(CatalogService, "packages", fail)
+    response = make_client().get(f"/addon/{KANJI}")
+    assert response.status_code == 200
+    assert "Download" not in response.text
 
 
 def test_addon_without_forks_has_no_versions(make_client: Any) -> None:

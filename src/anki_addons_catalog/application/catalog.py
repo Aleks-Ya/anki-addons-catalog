@@ -58,6 +58,11 @@ class CatalogService:
         details: dict[str, Any] = await self.call("get_addon", addon_id=addon_id, include=["links"])
         return details
 
+    async def packages(self, addon_id: int) -> list[dict[str, Any]]:
+        """The .ankiaddon packages of an addon, one per branch, lowest minimum Anki version first."""
+        packages: list[dict[str, Any]] = await self.call("get_addon_packages", addon_id=addon_id)
+        return packages
+
     async def readme(self, addon_id: int) -> str | None:
         text: dict[str, Any] = await self.call("get_addon_readme", addon_id=addon_id, max_chars=60000)
         readme: str | None = text.get("text")
