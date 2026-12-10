@@ -6,7 +6,7 @@ import secrets
 import socket
 import time
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Iterable
 from functools import partial
 from typing import Any
 
@@ -66,15 +66,31 @@ class ClientIp:
     so only the last `hops` entries are trustworthy: the address is the `hops`-th entry from the right. Another
     header (e.g. CF-Connecting-IP) holds one address. Without the header, or with no header configured, it is the
     TCP peer address.
+
+    Some proxies set the header on some hostnames only (HF's on `*.hf.space`, not on a custom domain, where the
+    visitor's own header arrives unchanged). With `hosts`, the header counts only on those hostnames; requests to
+    any other hostname get one shared key, `shared:<host>`, so a faked address doesn't help there.
     """
 
-    def __init__(self, header: str = FORWARDED_FOR, hops: int = 1) -> None:
+    def __init__(self, header: str = FORWARDED_FOR, hops: int = 1, hosts: Iterable[str] = ()) -> None:
         if hops < 1:
             raise ValueError(f"hops must be at least 1, not {hops}")
         self.header = header.strip().lower()
         self.hops = hops
+        self.hosts = frozenset(h for h in (_hostname(host) for host in hosts) if h)
+
+    @staticmethod
+    def host(request: Request) -> str:
+        """The hostname the request was sent to, from the Host header."""
+        return _hostname(request.headers.get("host", ""))
+
+    def shared(self, request: Request) -> bool:
+        """Whether the request came to a hostname whose proxy passes no visitor address."""
+        return bool(self.hosts) and self.host(request) not in self.hosts
 
     def __call__(self, request: Request) -> str:
+        if self.shared(request):
+            return f"shared:{self.host(request)}"
         value = request.headers.get(self.header, "").strip() if self.header else ""
         if value and self.header == FORWARDED_FOR:
             entries = [entry.strip() for entry in value.split(",")]
@@ -85,10 +101,22 @@ class ClientIp:
 
     def describe(self) -> str:
         if not self.header:
-            return "TCP peer address"
-        if self.header == FORWARDED_FOR:
-            return f"entry {self.hops} from the right of X-Forwarded-For"
-        return self.header
+            source = "TCP peer address"
+        elif self.header == FORWARDED_FOR:
+            source = f"entry {self.hops} from the right of X-Forwarded-For"
+        else:
+            source = self.header
+        if self.hosts:
+            source += f" on {', '.join(sorted(self.hosts))}; other hosts share one limit"
+        return source
+
+
+def _hostname(value: str) -> str:
+    """A Host header or a configured hostname without the port, in lower case (an IPv6 literal keeps its brackets)."""
+    value = value.strip().lower()
+    if value.startswith("["):  # [::1]:8000
+        return value.split("]", 1)[0] + "]"
+    return value.split(":", 1)[0]
 
 
 class HumanCheck:
@@ -143,7 +171,7 @@ class HumanCheck:
     def has_pass(self, request: Request, now: float | None = None) -> bool:
         return not self.enabled or self.pass_id(request, now) is not None
 
-    async def verify(self, token: str, ip: str) -> bool:
+    async def verify(self, token: str, ip: str | None) -> bool:
         """Ask Cloudflare whether the widget's token is valid. A network error is retried once with the same
         idempotency key, so Cloudflare does not reject the retry as a reused token. Every failure is logged with
         what Cloudflare answered, or the exception type (httpx timeouts have an empty message)."""
@@ -151,7 +179,9 @@ class HumanCheck:
             return True
         if not token or len(token) > TOKEN_MAX_CHARS:
             return False
-        data = {"secret": self._secret, "response": token, "remoteip": ip, "idempotency_key": str(uuid.uuid4())}
+        data = {"secret": self._secret, "response": token, "idempotency_key": str(uuid.uuid4())}
+        if ip:  # none when the proxy passes no visitor address
+            data["remoteip"] = ip
         async with httpx.AsyncClient(timeout=SITEVERIFY_TIMEOUT_SECONDS, transport=self._transport) as http:
             for attempt in range(1, SITEVERIFY_ATTEMPTS + 1):
                 started = time.monotonic()

@@ -261,3 +261,12 @@ def test_client_ip() -> None:
     assert not smoke.client_ip(200, body("unknown"))[0]
     assert smoke.client_ip(404, "")[1].startswith("HTTP 404")
     assert not smoke.client_ip(401, "")[0]
+
+
+def test_client_ip_shared() -> None:
+    body = json.dumps({"client_ip": "shared:www.example.com", "host": "www.example.com", "shared": True})
+    assert smoke.client_ip(200, body, shared_ok=True) == (
+        True, "one shared limit on www.example.com: the proxy passes no visitor IP there")
+    assert "ANKI_CATALOG_CLIENT_IP_HOSTS" in smoke.client_ip(200, body)[1] and not smoke.client_ip(200, body)[0]
+    fake = json.dumps({"client_ip": smoke.FAKE_IP, "shared": False})
+    assert not smoke.client_ip(200, fake, shared_ok=True)[0]  # the fake address never passes

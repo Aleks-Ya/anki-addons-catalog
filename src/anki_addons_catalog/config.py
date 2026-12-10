@@ -36,6 +36,9 @@ class Settings(BaseSettings):
     client_ip_header: str = "x-forwarded-for"  # the visitor's address, e.g. cf-connecting-ip; empty: the TCP peer
     proxy_hops: int = Field(default=1, ge=1)  # proxies that add an X-Forwarded-For entry; the N-th from the right
     forwarded_allow_ips: str = "*"  # whom uvicorn believes about X-Forwarded-Proto and X-Forwarded-For
+    # Comma-separated hostnames whose requests carry the visitor's address in that header; requests to other
+    # hostnames share one rate-limit key (a proxy that passes no address there). Empty: every hostname.
+    client_ip_hosts: str = ""
 
     mcp_url: str | None = None  # a remote MCP server endpoint; unset runs the MCP server in-process
     hf_token: SecretStr | None = Field(default=None, validation_alias=AliasChoices("HF_TOKEN", "ANKI_CATALOG_HF_TOKEN"))

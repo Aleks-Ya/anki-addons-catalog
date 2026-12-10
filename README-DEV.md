@@ -133,7 +133,7 @@ Production uses these settings; [Configuration](README.md#configuration) lists a
 | `ANKI_CATALOG_TURNSTILE_SECRET` | secret | see [Cloudflare Turnstile](#cloudflare-turnstile) |
 | `ANKI_CATALOG_TURNSTILE_SITE_KEY` | plain | see [Cloudflare Turnstile](#cloudflare-turnstile) |
 | `ANKI_CATALOG_PUBLIC_URL` | plain | the site's address, when it is not `https://www.anki-addons-catalog.com` |
-| `ANKI_CATALOG_CLIENT_IP_HEADER`, `ANKI_CATALOG_PROXY_HOPS` | plain | when the host's proxy needs it, see [Visitor IP](#visitor-ip) |
+| `ANKI_CATALOG_CLIENT_IP_HEADER`, `ANKI_CATALOG_PROXY_HOPS`, `ANKI_CATALOG_CLIENT_IP_HOSTS` | plain | when the host's proxy needs it, see [Visitor IP](#visitor-ip) |
 | `ANKI_CATALOG_USAGE_DB` or `ANKI_CATALOG_DATA_DIR` | plain | with a volume, see [Usage statistics](#usage-statistics) |
 
 Optionally adjust `ANKI_CATALOG_DAILY_BUDGET_USD`, `ANKI_CATALOG_MONTHLY_BUDGET_USD` (keep it under the workspace
@@ -171,6 +171,12 @@ fake. Behind the Cloudflare proxy (orange cloud), set `ANKI_CATALOG_CLIENT_IP_HE
 safe when the origin accepts traffic from Cloudflare alone. Without a proxy, set it empty: the app takes the TCP peer
 address. The startup log has one `Client IP:` line with the setting.
 
+Some proxies pass the visitor's IP on some hostnames only. HF's proxy adds its entry on `*.hf.space`, but on the
+custom domain it adds nothing, and the visitor's own `X-Forwarded-For` arrives unchanged. Then set
+`ANKI_CATALOG_CLIENT_IP_HOSTS` to the hostnames where the proxy passes the IP: requests to other hostnames get one
+shared rate-limit key, so a faked address doesn't help there. The price: all visitors on those hostnames share
+`ANKI_CATALOG_RATE_LIMIT_PER_HOUR` questions an hour. Empty (the default) trusts every hostname.
+
 To see what a host's proxy sends, open `/admin/client-ip` with the admin login (see
 [Usage statistics](#usage-statistics)), e.g. with a fake entry:
 
@@ -179,9 +185,10 @@ curl -su "admin:$ANKI_CATALOG_ADMIN_TOKEN" -H "X-Forwarded-For: 203.0.113.7" \
   https://ya-alex-anki-addons-catalog.hf.space/admin/client-ip
 ```
 
-It returns the address the app uses (`client_ip`), the setting and the proxy headers as they arrived. `client_ip`
-must be your own public address, not the fake one and not an internal one of the proxy. The `/deploy` smoke test
-checks this.
+It returns the address the app uses (`client_ip`), the setting, the hostname, whether it shares one limit
+(`shared`) and the proxy headers as they arrived. `client_ip` must be your own public address, not the fake one and
+not an internal one of the proxy; on a hostname without the visitor's IP, `shared` must be true. The `/deploy` smoke
+test checks this on the site and the custom domain.
 
 ### Usage statistics
 
@@ -299,6 +306,8 @@ The site runs on the Space https://huggingface.co/spaces/Ya-Alex/anki-addons-cat
 1. Create a Space with the **Docker** SDK. The YAML header of `README.md` configures it (`sdk: docker`,
    `app_port: 7860`).
 2. In the Space settings, add the [settings](#settings): secrets as Space secrets, the others as Space variables.
+   Add the variable `ANKI_CATALOG_CLIENT_IP_HOSTS=ya-alex-anki-addons-catalog.hf.space`, since the custom domain
+   passes no visitor IP.
 3. Attach a private Storage Bucket (e.g. `Ya-Alex/anki-addons-catalog-data`) read-write at `/data`, for the usage
    counters. It fits in the free storage allowance.
 4. Push the repository:
@@ -319,7 +328,10 @@ How HF differs from other hosts:
 - AI search does not work inside the iframe on the huggingface.co Space page: the browser does not send the
   `SameSite=Strict` pass cookie to a site in a cross-site iframe. It works on the custom domain and on the `hf.space`
   address.
-- The proxy adds one `X-Forwarded-For` entry, so the [Visitor IP](#visitor-ip) defaults fit.
+- On `*.hf.space` the proxy adds one `X-Forwarded-For` entry, so the [Visitor IP](#visitor-ip) defaults fit. On the
+  custom domain it adds none, and no header carries the visitor's IP: there all visitors share one rate limit
+  (`ANKI_CATALOG_CLIENT_IP_HOSTS`). The Cloudflare proxy in front (`cf-connecting-ip`) or another host would give
+  the IP back.
 - The logs are on the **Logs** tab of the Space page.
 
 #### Staging

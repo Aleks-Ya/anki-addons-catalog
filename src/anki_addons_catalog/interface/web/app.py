@@ -320,7 +320,8 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
     @app.post("/api/verify")
     async def verify(request: Request, token: str = Form("")) -> Response:
-        if not await ctx.human.verify(token, ctx.client_ip(request)):
+        remote_ip = None if ctx.client_ip.shared(request) else ctx.client_ip(request)
+        if not await ctx.human.verify(token, remote_ip):
             return JSONResponse({"ok": False}, status_code=403)
         response = JSONResponse({"ok": True})
         response.set_cookie(PASS_COOKIE, ctx.human.issue_pass(), max_age=ctx.human.ttl_seconds, httponly=True,
@@ -537,6 +538,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
     async def admin_client_ip(request: Request) -> dict[str, Any]:
         """What the host's proxy sends and which address the app takes from it, to set the client IP settings."""
         return {"client_ip": ctx.client_ip(request), "source": ctx.client_ip.describe(),
+                "host": ctx.client_ip.host(request), "shared": ctx.client_ip.shared(request),
                 "request_client": request.client.host if request.client else None, "scheme": request.url.scheme,
                 "headers": {name: request.headers[name] for name in PROXY_HEADERS if name in request.headers}}
 

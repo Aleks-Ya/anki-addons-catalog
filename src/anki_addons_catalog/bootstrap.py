@@ -118,7 +118,7 @@ def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmP
     log_turnstile(settings.turnstile_site_key, turnstile_secret, _secret(settings.session_secret))
     human = HumanCheck(settings.turnstile_site_key, turnstile_secret,
                        _secret(settings.session_secret), settings.pass_ttl_seconds)
-    client_ip = ClientIp(settings.client_ip_header, settings.proxy_hops)
+    client_ip = ClientIp(settings.client_ip_header, settings.proxy_hops, settings.client_ip_hosts.split(","))
     log.info("Client IP: %s", client_ip.describe())
     ctx = WebContext(catalog_port=port, catalog=catalog_service, ask=ask, human=human,
                      limiter=RateLimiter(settings.rate_limit_per_hour), public_url=settings.public_url.rstrip("/"),
