@@ -237,8 +237,9 @@ def test_addon_page_without_package_has_no_virus_scan(make_client: Any) -> None:
 def test_addon_page_downloads_newest_package(make_client: Any) -> None:
     html = make_client().get(f"/addon/{KANJI}").text
     newest = PACKAGE_URL.format(KANJI, f"250200-{KANJI}.ankiaddon")
-    assert (f'<a role="button" class="secondary" href="{newest}" rel="noopener" '
-            f'title="250200-{KANJI}.ankiaddon, 1.2 MB">Download .ankiaddon</a>') in html
+    assert (f'<span class="download"><a role="button" class="secondary" href="{newest}" rel="noopener" '
+            f'title="250200-{KANJI}.ankiaddon, 1.2 MB">Download .ankiaddon</a><details class="info">') in html
+    assert html.index(">Find alternatives</a>") < html.index('<span class="download">')  # the last button
     assert f'<td><a href="{newest}" rel="noopener" title="250200-{KANJI}.ankiaddon">Download</a> <small>1.2 MB</small></td>' in html
     assert PACKAGE_URL.format(KANJI, f"66-{KANJI}.ankiaddon") not in html  # no branch lists it
     assert html.count('aria-label="About the download"') == 2  # the button and the Package column
@@ -249,7 +250,7 @@ def test_addon_page_downloads_newest_package(make_client: Any) -> None:
 @pytest.mark.parametrize("addon_id", [OCCLUSION, HEATMAP])  # a package without a URL; no package
 def test_addon_page_without_downloadable_package_has_no_link(make_client: Any, addon_id: int) -> None:
     html = make_client().get(f"/addon/{addon_id}").text
-    assert "<th>Package</th>" in html
+    assert '<th class="with-info">Package</th>' in html
     assert "Download" not in html and "About the download" not in html
 
 
