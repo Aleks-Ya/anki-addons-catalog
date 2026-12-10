@@ -56,6 +56,7 @@ async def test_addon_page_data(counting: CountingCatalog) -> None:
     assert isinstance(await service.similar(KANJI), list)
     assert (await service.compatibility(KANJI, "25.02"))["verdict"] == "supported"
     assert len((await service.history(OCCLUSION))["points"]) == 2
+    assert [p["min_point_version"] for p in await service.packages(KANJI)] == [66, 250200]
 
 
 async def test_unknown_addon_raises(counting: CountingCatalog) -> None:

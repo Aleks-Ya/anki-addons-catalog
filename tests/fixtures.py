@@ -4,7 +4,7 @@ from typing import Any
 from anki_addons_mcp.adapters.memory.repository import InMemoryAddonRepository
 from anki_addons_mcp.application.services import build_services
 from anki_addons_mcp.domain.compatibility import to_point
-from anki_addons_mcp.domain.models import AddonDetails, AnkiRelease, SnapshotInfo, Tag
+from anki_addons_mcp.domain.models import AddonDetails, AddonPackage, AnkiRelease, SnapshotInfo, Tag
 from anki_addons_mcp.interface.mcp.server import build_server
 from mcp.server.mcpserver import MCPServer
 
@@ -112,6 +112,22 @@ def latest_addons() -> list[AddonDetails]:
     ]
 
 
+PACKAGE_URL = "https://example.com/packages/{}/{}"
+
+
+def _package(addon_id: int, anki_version: str, size_bytes: int, url: bool = True) -> AddonPackage:
+    file_name = f"{to_point(anki_version)}-{addon_id}.ankiaddon"
+    return AddonPackage(file_name=file_name, min_point_version=to_point(anki_version), size_bytes=size_bytes,
+                        download_url=PACKAGE_URL.format(addon_id, file_name) if url else None)
+
+
+def latest_packages() -> dict[int, list[AddonPackage]]:
+    """KANJI has an old package for a branch AnkiWeb no longer lists; OCCLUSION's comes from a local dataset, so it
+    has no URL."""
+    return {KANJI: [_package(KANJI, "2.1.66", 900_000), _package(KANJI, "25.02", 1_250_000)],
+            OCCLUSION: [_package(OCCLUSION, "2.1.66", 500_000, url=False)]}
+
+
 def mcp_server() -> MCPServer:
     snapshots = {OLD: latest_addons()[1:], LATEST: latest_addons()}
     infos = {d: SnapshotInfo(date=d, latest=d == LATEST, report_generation_date=LATEST_CREATED if d == LATEST else None)
@@ -119,4 +135,5 @@ def mcp_server() -> MCPServer:
     tags = {d: TAGS for d in snapshots}
     anki_versions = {LATEST: ANKI_VERSIONS}  # OLD predates the list
     return build_server(build_services(InMemoryAddonRepository(snapshots, infos, tags=tags,
-                                                               anki_versions=anki_versions)))
+                                                               anki_versions=anki_versions,
+                                                               packages={LATEST: latest_packages()})))
