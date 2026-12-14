@@ -98,17 +98,18 @@ quick exit, but still cost money: in November 2026 they were more than half of t
 ## Deploy
 
 The site is one Docker container built from the `Dockerfile`, so any host that runs a container can serve it. Today
-it runs on a HuggingFace Space (see [On HuggingFace](#on-huggingface)).
+it runs on Fly.io (see [On Fly.io](#on-flyio)).
 
 ### What the host must provide
 
 - **Image:** `docker build --build-arg GIT_SHA=$(git rev-parse HEAD) .`, so that `/healthz` shows the commit. A host
-  can also build the image itself from the repository, as HF does, but then it may not pass the commit.
+  can also build the image itself from the repository, but then it may not pass the commit (HF didn't).
 - **Port:** the app listens on `PORT` (7860 in the image), so a host that sets `PORT` needs no other setting.
 - **One instance, always on:** the rate limiter, the answer cache, the spend-limit pause and, without
   `ANKI_CATALOG_SESSION_SECRET`, the key of the Turnstile passes live in memory. Two instances would double the
   limits. A host that stops the instance when nobody visits makes the next visitor wait for a start.
-- **Memory:** about 320 MB with the dataset loaded (see [MCP server](#mcp-server)); give it at least 512 MB.
+- **Memory:** about 300 MB with the dataset loaded, and about 490 MB while a new dataset loads next to the old one
+  (see [MCP server](#mcp-server)); give it 1 GB. 512 MB would run out of memory at the daily dataset reload.
 - **Start:** the in-process MCP server downloads the dataset (about 20 MB) from the HF Hub. `/healthz` answers at
   once; the first pages wait for the dataset.
 - **Outgoing network:** the Anthropic API, the HF Hub (`huggingface.co` and its CDN) and, when Turnstile is on,
@@ -144,7 +145,7 @@ spend limit in the Claude Console) and `ANKI_CATALOG_RATE_LIMIT_PER_HOUR`.
 Deploy with the skill `/deploy` (`/deploy staging` first); CI does not deploy. It picks a commit, deploys it, waits
 until the host runs it and smoke-tests the site. The smoke test reads only the site (`/healthz`, the pages,
 `/admin/status` and `/admin/client-ip`), so it works on any host. What depends on the host is behind the interface in
-`.claude/skills/deploy/host.py`, with one module per host (`hf.py` for HuggingFace). For a new host, write a module
+`.claude/skills/deploy/host.py`, with one module per host (`flyio.py` for Fly.io). For a new host, write a module
 with a class that implements `Host`, and change the targets in `.claude/skills/deploy/target.py`.
 
 ### Move to another host
@@ -152,12 +153,13 @@ with a class that implements `Host`, and change the targets in `.claude/skills/d
 1. Create the service from the image, with the [settings](#settings).
 2. Set the visitor IP to match the host's proxy, e.g. `ANKI_CATALOG_CLIENT_IP_HEADER=cf-connecting-ip` behind the
    Cloudflare proxy (see [Visitor IP](#visitor-ip)).
-3. Attach a volume and copy `usage.sqlite3` from the HF bucket to it (see [Usage statistics](#usage-statistics)).
+3. Attach a volume and copy `usage.sqlite3` from the old host's volume to it (see
+   [Usage statistics](#usage-statistics)).
 4. Add the host's module and targets to `/deploy`, deploy to staging and check that the smoke test passes.
 5. Add the new hostname to the Turnstile widget, and check on `/admin/status` that the probe reaches siteverify. Then
    turn Turnstile on (see [Cloudflare Turnstile](#cloudflare-turnstile)).
 6. Point the `www` DNS record at the new host (see [Custom domain](#custom-domain-wwwanki-addons-catalogcom)).
-7. When the new host serves the site, pause the HF Space.
+7. When the new host serves the site, stop the old one.
 
 Neither the MCP server nor the dataset needs a change: the app runs the MCP server in-process and reads the dataset
 from the HF Hub on any host.
@@ -171,8 +173,13 @@ fake. Behind the Cloudflare proxy (orange cloud), set `ANKI_CATALOG_CLIENT_IP_HE
 safe when the origin accepts traffic from Cloudflare alone. Without a proxy, set it empty: the app takes the TCP peer
 address. The startup log has one `Client IP:` line with the setting.
 
-Some proxies pass the visitor's IP on some hostnames only. HF's proxy adds its entry on `*.hf.space`, but on the
-custom domain it adds nothing, and the visitor's own `X-Forwarded-For` arrives unchanged. Then set
+On Fly.io, the apps set `ANKI_CATALOG_CLIENT_IP_HEADER=fly-client-ip`: Fly's proxy sets `Fly-Client-IP` to the
+address it saw, on every hostname, and replaces a value the visitor sent. Its `X-Forwarded-For` ends with the app's
+own address, so the default would take the wrong entry. This holds while `www` is **DNS only** in Cloudflare; behind
+the Cloudflare proxy, Fly would see Cloudflare's addresses.
+
+Some proxies pass the visitor's IP on some hostnames only (HF's custom domain passed none, and the visitor's own
+`X-Forwarded-For` arrived unchanged). Then set
 `ANKI_CATALOG_CLIENT_IP_HOSTS` to the hostnames where the proxy passes the IP: requests to other hostnames get one
 shared rate-limit key, so a faked address doesn't help there. The price: all visitors on those hostnames share
 `ANKI_CATALOG_RATE_LIMIT_PER_HOUR` questions an hour. Empty (the default) trusts every hostname.
@@ -182,7 +189,7 @@ To see what a host's proxy sends, open `/admin/client-ip` with the admin login (
 
 ```bash
 curl -su "admin:$ANKI_CATALOG_ADMIN_TOKEN" -H "X-Forwarded-For: 203.0.113.7" \
-  https://ya-alex-anki-addons-catalog.hf.space/admin/client-ip
+  https://anki-addons-catalog.fly.dev/admin/client-ip
 ```
 
 It returns the address the app uses (`client_ip`), the setting, the hostname, whether it shares one limit
@@ -201,7 +208,7 @@ it needs no access to a host's logs. The same login lets scripts ask the AI sear
 `/deploy` smoke test:
 
 ```bash
-curl -sN -u "admin:$ANKI_CATALOG_ADMIN_TOKEN" "https://ya-alex-anki-addons-catalog.hf.space/api/ask?q=kanji"
+curl -sN -u "admin:$ANKI_CATALOG_ADMIN_TOKEN" "https://www.anki-addons-catalog.com/api/ask?q=kanji"
 ```
 
 `/admin/questions` logs every AI question for `ANKI_CATALOG_QUESTION_DAYS` days, without the visitor's IP: the
@@ -210,7 +217,7 @@ answer and a trace of each model round with its tool calls and arguments (tool r
 has a detail page. For your own analysis, download all of them as JSON Lines:
 
 ```bash
-curl -su "admin:$ANKI_CATALOG_ADMIN_TOKEN" https://ya-alex-anki-addons-catalog.hf.space/admin/questions.jsonl \
+curl -su "admin:$ANKI_CATALOG_ADMIN_TOKEN" https://www.anki-addons-catalog.com/admin/questions.jsonl \
   | jq -r 'select(.outcome == "answered") | [.asked_at, .rounds, .cost_usd, .query] | @tsv'
 ```
 
@@ -233,8 +240,9 @@ move the counters to another volume, copy `usage.sqlite3`: the saved file is a n
 ### Change the AI model
 
 Set `ANKI_CATALOG_MODEL` to `haiku` (Claude Haiku 5.5) or `sonnet` (Claude Sonnet 5.5, the default) and restart the
-app (on HF, changing a Space variable restarts the Space). The prices for the daily budget and the question log, and
-whether the server-side refusal fallback is sent, follow the model (`MODELS` in `config.py`). The startup log
+app (on Fly.io: `fly secrets set` restarts it; a setting in `fly/<env>.toml` takes effect with the next `/deploy`).
+The prices for the daily budget and the question log, and whether the server-side refusal fallback is sent, follow
+the model (`MODELS` in `config.py`). The startup log
 confirms the switch: "Claude model: claude-haiku-5-5 ($0.1/$0.5 per MTok, effort low, fallbacks off)".
 `/admin/questions` shows which model answered each question, so the cost and answers of both models can be compared.
 
@@ -245,9 +253,10 @@ one. Any other model ID also works when all four `ANKI_CATALOG_PRICE_*_PER_MTOK`
 ### Cloudflare Turnstile
 
 Cloudflare dashboard → **Turnstile** → **Add widget**: the site's hostnames (today `anki-addons-catalog.com`, which
-allows `www` too, and `ya-alex-anki-addons-catalog.hf.space`), mode **Managed**. Don't add `localhost`: Cloudflare
-advises against it for production keys, and the test keys in `.env.example` work locally. Put the site key into the
-setting `ANKI_CATALOG_TURNSTILE_SITE_KEY` and the secret key of the **same** widget into the secret
+allows `www` too, `anki-addons-catalog.fly.dev` and `anki-addons-catalog-staging.fly.dev`), mode **Managed**. Don't
+add `localhost`: Cloudflare advises against it for production keys, and the test keys in `.env.example` work
+locally. Put the site key into the setting `ANKI_CATALOG_TURNSTILE_SITE_KEY` and the secret key of the **same**
+widget into the secret
 `ANKI_CATALOG_TURNSTILE_SECRET`. The widget sends the action `ask`, and the app rejects tokens for another action.
 
 The startup log has one `Turnstile:` line: `on (site key …)`, `off` (neither setting is set), or a warning
@@ -279,19 +288,20 @@ results of the last probe are also on `/admin/status`, where the `/deploy` smoke
 By default the catalog runs the [anki-addons-mcp](https://github.com/Aleks-Ya/anki-addons-mcp) server in-process (a
 PyPI dependency, pinned to an exact version in `pyproject.toml`) and talks to it over MCP's in-memory transport. The
 server downloads the latest dataset snapshot (about 20 MB) from the HF Hub on start, keeps it in memory with a
-full-text index (the whole app takes about 320 MB), reads older snapshots from disk when a page needs them, and
+full-text index (the whole app takes about 300 MB, and about 490 MB while it loads a new dataset next to the old
+one), reads older snapshots from disk when a page needs them, and
 checks for a new dataset hourly. The startup log says "MCP server: in-process", then "Dataset loaded". Its settings
 come from its own `ANKI_MCP_*` variables. Upgrade the pinned version with the skill `/update-mcp`: it reviews what
 the new release changed, proposes how the app should use it and changes the app only after your approval.
 `HF_TOKEN` (a fine-grained read token, https://huggingface.co/settings/tokens) makes the dataset downloads count
 against your account's rate limit instead of the shared IP's.
 
-The catalog does not call the [MCP Space](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp) by default: the HF
-proxy answered the catalog Space's requests to it with HTTP 429 (HF's HTML error page, without `RateLimit`
-headers), for hours and then in bursts, and the site showed "Catalog temporarily unavailable". It depends on the
-catalog Space's outgoing IP, which other Spaces share, not on the catalog's own traffic or its token: the same calls
-from another Space or an HF Job got through, hundreds per second. HF offers no private network or fixed outgoing IP
-for Spaces.
+The catalog does not call the [MCP Space](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp) by default: when
+the catalog ran on an HF Space, the HF proxy answered its requests to the MCP Space with HTTP 429 (HF's HTML error
+page, without `RateLimit` headers), for hours and then in bursts, and the site showed "Catalog temporarily
+unavailable". It depended on the catalog Space's outgoing IP, which other Spaces share, not on the catalog's own
+traffic or its token: the same calls from another Space or an HF Job got through, hundreds per second. Running the
+MCP server in-process avoids that on any host.
 
 `ANKI_CATALOG_MCP_URL` (`--mcp-url`) switches to a remote MCP server, such as a local one for development or the MCP
 Space (`https://ya-alex-anki-addons-mcp.hf.space/mcp`). The startup log then says "MCP server: <url>, …". The
@@ -299,91 +309,78 @@ catalog sends `HF_TOKEN` with every request: to a `*.hf.space` URL in the `X-HF-
 Space proxy reads and strips (as the Gradio client does), to other hosts in `Authorization`. It also pings the
 server's `/healthz` every `ANKI_CATALOG_MCP_KEEPALIVE_SECONDS` so that its Space does not go to sleep.
 
-### On HuggingFace
+### On Fly.io
 
-The site runs on the Space https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog. To create it again:
+The site runs on the Fly.io app `anki-addons-catalog` (https://anki-addons-catalog.fly.dev), configured by
+`fly/production.toml`: one `shared-cpu-1x` machine with 1 GB in `iad` (Ashburn, near the Anthropic API), 512 MB of
+swap, and the 1 GB volume `data` at `/data` for the usage database. There is no `fly.toml` in the repository root, so a
+plain `fly deploy` stops: deploy with `/deploy`. To create the app again:
 
-1. Create a Space with the **Docker** SDK. The YAML header of `README.md` configures it (`sdk: docker`,
-   `app_port: 7860`).
-2. In the Space settings, add the [settings](#settings): secrets as Space secrets, the others as Space variables.
-   Add the variable `ANKI_CATALOG_CLIENT_IP_HOSTS=ya-alex-anki-addons-catalog.hf.space`, since the custom domain
-   passes no visitor IP.
-3. Attach a private Storage Bucket (e.g. `Ya-Alex/anki-addons-catalog-data`) read-write at `/data`, for the usage
-   counters. It fits in the free storage allowance.
-4. Push the repository:
+1. Install the [`fly` CLI](https://fly.io/docs/flyctl/install/) and log in with `fly auth login`.
+2. Create the app and its volume:
    ```bash
-   git remote add space https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog
-   git push space main
+   fly apps create anki-addons-catalog
+   fly volumes create data --app anki-addons-catalog --region iad --size 1
    ```
+3. Set the secrets of the [settings](#settings); the plain settings are in `[env]` of the config. `--stage` keeps
+   them for the next deploy instead of restarting the app:
+   ```bash
+   fly secrets set --stage --app anki-addons-catalog ANTHROPIC_API_KEY=… HF_TOKEN=… ANKI_CATALOG_ADMIN_TOKEN=… \
+     ANKI_CATALOG_SESSION_SECRET=… ANKI_CATALOG_TURNSTILE_SITE_KEY=… ANKI_CATALOG_TURNSTILE_SECRET=…
+   ```
+4. Deploy with `/deploy production`.
+5. Once, after the first deploy: a new volume belongs to root, but the container runs as uid 1000.
+   ```bash
+   fly ssh console --app anki-addons-catalog -C "chown 1000:1000 /data"
+   fly apps restart anki-addons-catalog
+   ```
+   The startup log (`fly logs --app anki-addons-catalog --no-tail`) then says "Usage statistics:
+   /data/usage.sqlite3". To bring the counters from another host, put the file in place the same way
+   (`fly ssh sftp shell`), give it to uid 1000 and restart the app.
 
-How HF differs from other hosts:
-- A change of a Space variable or secret restarts the Space.
-- HF builds the image itself, with the Space variables as the only build args, so `/healthz` shows no commit. Its
-  layer cache can serve an old image while the runtime reports the new commit: `/deploy` checks the build log and
-  offers a factory rebuild.
-- The Storage Bucket cannot update a file in place, so the app keeps the counters in memory and saves them to
-  `/data/usage.sqlite3` (see [Usage statistics](#usage-statistics)).
-- A Space cannot reach Cloudflare's siteverify: the HTTPS request times out, which the Turnstile probe on
-  `/admin/status` shows. That is why staging runs without Turnstile.
-- AI search does not work inside the iframe on the huggingface.co Space page: the browser does not send the
-  `SameSite=Strict` pass cookie to a site in a cross-site iframe. It works on the custom domain and on the `hf.space`
-  address.
-- On `*.hf.space` the proxy adds one `X-Forwarded-For` entry, so the [Visitor IP](#visitor-ip) defaults fit. On the
-  custom domain it adds none, and no header carries the visitor's IP: there all visitors share one rate limit
-  (`ANKI_CATALOG_CLIENT_IP_HOSTS`). The Cloudflare proxy in front (`cf-connecting-ip`) or another host would give
-  the IP back.
-- The logs are on the **Logs** tab of the Space page.
+How Fly.io works for this app:
+- `/deploy` builds an export of the commit on Fly's remote builder, with `GIT_SHA` and the commit as the image
+  label, so `/healthz` and `fly machines list` both show which commit runs.
+- One machine with a volume can't run two versions at once: a deploy stops the old machine first, so the site is
+  down for about half a minute plus the dataset load.
+- The volume is a normal disk: SQLite updates the usage database in place (`ANKI_CATALOG_USAGE_DB`), and Fly keeps
+  daily snapshots of it for 5 days.
+- Fly's proxy passes the visitor's IP in `Fly-Client-IP` on every hostname (see [Visitor IP](#visitor-ip)), and the
+  app can reach Cloudflare's siteverify, so Turnstile works.
+- `fly secrets set` restarts the app (without `--stage`); a setting in `[env]` takes effect with the next deploy.
+- Logs: `fly logs --app anki-addons-catalog`, or the app's **Monitoring** page on fly.io, which also shows memory
+  and CPU (a shared CPU may be throttled after long bursts; `fly scale vm shared-cpu-2x` doubles its share).
+- Cost: about $7 a month (the machine about $6.70, the volume $0.15); the shared IPv4, IPv6 and the certificate are
+  free.
 
 #### Staging
 
-The private Space `Ya-Alex/anki-addons-catalog-staging` runs any commit before it goes to production. Deploy to it
-with `/deploy staging`. Private means that only you can open it, so crawlers stay out. Turnstile is off on staging:
-an HF Space cannot reach Cloudflare's siteverify (the HTTPS request times out), so even Cloudflare's test keys reject
-every token there. The rate limit per IP still works.
+The app `anki-addons-catalog-staging` (https://anki-addons-catalog-staging.fly.dev, `fly/staging.toml`) runs any
+commit before it goes to production. Deploy to it with `/deploy staging`. It has the same machine and volume, so it
+tests the same memory and storage. It differs from production:
 
-Open the site on the [Space page](https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog-staging) while logged in
-to HuggingFace. Scripts reach `https://ya-alex-anki-addons-catalog-staging.hf.space` with an HF token in the
-`X-HF-Authorization` header.
+- It stops when nobody uses it (`auto_stop_machines = "stop"`) and the next request starts it, so the first page can
+  take some seconds. A stopped machine costs only its disk.
+- It is public but hidden: `ANKI_CATALOG_NOINDEX=true` makes `robots.txt` disallow everything and adds
+  `X-Robots-Tag: noindex` to every response. `ANKI_CATALOG_DAILY_BUDGET_USD=1` caps its AI spend, and Turnstile is on
+  with the real keys, as on production.
+- It has no custom domain.
 
-To create it again:
-
-1. Create a private Space with the **Docker** SDK.
-2. Add the settings:
-
-   | Setting | Kind | Value |
-   |---|---|---|
-   | `ANTHROPIC_API_KEY` | secret | a Claude API key |
-   | `HF_TOKEN` | secret | a fine-grained read-only token |
-   | `ANKI_CATALOG_ADMIN_TOKEN` | secret | new, e.g. `openssl rand -hex 32`; also in the local `.env` as `ANKI_CATALOG_STAGING_ADMIN_TOKEN` |
-   | `ANKI_CATALOG_DAILY_BUDGET_USD` | variable | `1` |
-   | `ANKI_CATALOG_PUBLIC_URL` | variable | `https://ya-alex-anki-addons-catalog-staging.hf.space` |
-
-   Don't add the Turnstile settings: the `/deploy staging` smoke test expects Turnstile to be off. To test Turnstile
-   on a host that can reach siteverify, use Cloudflare's test keys from `.env.example`, and set `turnstile="test"` for
-   the target in `.claude/skills/deploy/target.py`, so the smoke test expects them.
-
-3. Add the remote and replace the Space's initial commit:
-   ```bash
-   git remote add space-staging https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog-staging
-   git push --force space-staging main
-   ```
-
-Staging differs from production:
-
-- Production builds the commit again. `uv.lock` and the `Dockerfile` pin the dependencies and the images, but HF's
-  layer cache can reuse an old image (the build check of `/deploy` finds that).
-- The custom domain and the Storage Bucket are not configured, so staging does not test them. Turnstile is off, so
-  staging does not test it at all. Usage counters reset on restart.
-- The Space sleeps after 48 hours without visits and wakes on the next visit or deploy, so the first page can be slow.
+To create it again, follow the steps of production with the app `anki-addons-catalog-staging` and
+`/deploy staging`. Give it its own `ANKI_CATALOG_ADMIN_TOKEN` (e.g. `openssl rand -hex 32`; also in the local `.env`
+as `ANKI_CATALOG_STAGING_ADMIN_TOKEN`) and its own `ANKI_CATALOG_SESSION_SECRET`.
 
 #### Custom domain (www.anki-addons-catalog.com)
 
-HuggingFace serves a Space on a subdomain only, so the site lives at `www.anki-addons-catalog.com` and the apex
-redirects to it.
+The site lives at `www.anki-addons-catalog.com`, and the apex redirects to it.
 
-1. In the Space settings (HF Pro), open **Custom domain** and enter `www.anki-addons-catalog.com`.
-2. In the Cloudflare dashboard → **DNS**, add `CNAME www → hf.space` with the proxy status **DNS only** (grey
-   cloud), so HuggingFace can verify the domain and issue the TLS certificate. Keep no other record at `www`.
+1. Add the certificate: `fly certs add www.anki-addons-catalog.com --app anki-addons-catalog`. It prints the DNS
+   records it needs. When the domain still points to another host, first add only the `_acme-challenge.www` CNAME
+   it shows, and wait until `fly certs show www.anki-addons-catalog.com --app anki-addons-catalog` says the
+   certificate is issued: then the switch has no downtime.
+2. In the Cloudflare dashboard → **DNS**, set `CNAME www → anki-addons-catalog.fly.dev` with the proxy status **DNS
+   only** (grey cloud), so that Fly sees the visitor's address and renews the certificate itself. Keep no other
+   record at `www`.
 3. Redirect the apex: add a proxied (orange cloud) `A @ → 192.0.2.1` placeholder record, then two **Redirect
    Rules** (Rules → Redirect Rules), one per protocol (Cloudflare requires the protocol in a wildcard pattern):
    - Wildcard pattern `https://anki-addons-catalog.com/*` → `https://www.anki-addons-catalog.com/${1}`
@@ -391,10 +388,8 @@ redirects to it.
 
    Both with status 301 and **Preserve query string** checked. Without a matching rule Cloudflare forwards the
    request to the placeholder IP, and visitors get HTTP 522.
-4. When the Space settings show the domain as ready, check `https://www.anki-addons-catalog.com/healthz` and
-   `https://anki-addons-catalog.com/` and `http://anki-addons-catalog.com/` (both should redirect).
-
-The Space must be public for visitors to see it on the custom domain.
+4. Check `https://www.anki-addons-catalog.com/healthz`, and that `https://anki-addons-catalog.com/` and
+   `http://anki-addons-catalog.com/` redirect. The `/deploy production` smoke test checks the domain too.
 
 ## Release a new version
 

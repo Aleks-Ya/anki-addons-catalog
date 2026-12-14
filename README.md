@@ -21,7 +21,7 @@ this month) work without AI.
 
 ## Links
 - Website: https://www.anki-addons-catalog.com
-- [HuggingFace Space](https://huggingface.co/spaces/Ya-Alex/anki-addons-catalog) that hosts the website
+- Hosted on [Fly.io](https://fly.io): the app `anki-addons-catalog`
 - [Anki Addons MCP server](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp)
   ([sources](https://github.com/Aleks-Ya/anki-addons-mcp)), the data access layer
 - [Anki Addons dataset](https://huggingface.co/datasets/Ya-Alex/anki-addons)
@@ -31,9 +31,9 @@ this month) work without AI.
 ## Architecture
 
 ```
-Browser ──> www.anki-addons-catalog.com (Cloudflare DNS → the host; today a HuggingFace custom domain)
+Browser ──> www.anki-addons-catalog.com (Cloudflare DNS → the host; today Fly.io)
               │
-              Docker container (FastAPI); today on the HF Space "Ya-Alex/anki-addons-catalog"
+              Docker container (FastAPI); today the Fly.io app "anki-addons-catalog"
               ├── HTML pages (Jinja2)          ── MCP tools ──┐
               └── /api/ask (Server-Sent Events)                │
                     └── Claude tool-use loop ── MCP tools ─────┤
@@ -55,6 +55,7 @@ Anthropic SDK directly.
 | `ANKI_CATALOG_HOST` / `ANKI_CATALOG_PORT` | `127.0.0.1` / `8000` | HTTP binding (`0.0.0.0` / `7860` in Docker); without `ANKI_CATALOG_PORT` the port comes from `PORT`, as container hosts set it |
 | `ANKI_CATALOG_COMMIT` | | The git commit, shown by `/healthz`; the Docker build sets it from the build arg `GIT_SHA` |
 | `ANKI_CATALOG_PUBLIC_URL` | `https://www.anki-addons-catalog.com` | Base URL for the sitemap and canonical links |
+| `ANKI_CATALOG_NOINDEX` | `false` | Keep search engines out of the whole site (staging): `robots.txt` disallows everything, every response has `X-Robots-Tag: noindex` |
 | `ANKI_CATALOG_MCP_URL` | | A remote MCP server endpoint (e.g. `http://localhost:8000/mcp`); unset runs the MCP server in-process |
 | `ANKI_MCP_*` | | Settings of the in-process MCP server, e.g. `ANKI_MCP_REFRESH_INTERVAL_SECONDS` (see the [MCP server](https://github.com/Aleks-Ya/anki-addons-mcp)) |
 | `HF_TOKEN` | | HuggingFace token (a secret) for downloading the dataset; also sent to a remote MCP server |
@@ -81,7 +82,7 @@ Anthropic SDK directly.
 | `ANKI_CATALOG_USAGE_SAVE_SECONDS` | `300` | How often the counters are saved to the data directory (also on shutdown) |
 | `ANKI_CATALOG_QUESTION_DAYS` | `90` | How long the AI question log (`/admin/questions`) keeps questions |
 | `ANKI_CATALOG_LOG_LEVEL` | `INFO` | Logs go to stderr |
-| `ANKI_CATALOG_CLIENT_IP_HEADER` | `x-forwarded-for` | Header with the visitor's IP (for the rate limit), e.g. `cf-connecting-ip` behind the Cloudflare proxy; empty: the TCP peer address |
+| `ANKI_CATALOG_CLIENT_IP_HEADER` | `x-forwarded-for` | Header with the visitor's IP (for the rate limit), e.g. `fly-client-ip` on Fly.io or `cf-connecting-ip` behind the Cloudflare proxy; empty: the TCP peer address |
 | `ANKI_CATALOG_PROXY_HOPS` | `1` | Proxies that add an `X-Forwarded-For` entry: the visitor's IP is that entry from the right |
 | `ANKI_CATALOG_CLIENT_IP_HOSTS` | every hostname | Comma-separated hostnames on which the proxy passes the visitor's IP; visitors on other hostnames share one rate limit |
 | `ANKI_CATALOG_FORWARDED_ALLOW_IPS` | `*` | Proxy addresses whose `X-Forwarded-Proto` (and `X-Forwarded-For`) uvicorn believes |

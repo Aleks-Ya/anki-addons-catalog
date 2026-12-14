@@ -20,7 +20,7 @@ ENV HOME=/home/user \
 # The in-process MCP server's full-text search; installed at build time, not downloaded on start
 RUN python -c "import duckdb; duckdb.connect().execute('INSTALL fts')"
 
-# The commit, for /healthz; HF cannot pass it (its build args are the Space variables), a CI build does
+# The commit, for /healthz; /deploy passes it (fly deploy --build-arg GIT_SHA=<sha>)
 ARG GIT_SHA=""
 ENV ANKI_CATALOG_COMMIT=$GIT_SHA
 
