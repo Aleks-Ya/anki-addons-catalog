@@ -76,9 +76,7 @@ class Settings(BaseSettings):
     session_secret: SecretStr | None = None
     pass_ttl_seconds: int = 3600
 
-    usage_db: str | None = None
-    data_dir: str = "/data"  # a mounted volume for the backup of the in-memory usage database; empty: none
-    usage_save_seconds: int = 300
+    usage_db: str | None = None  # the SQLite file of the usage counters, on a volume; unset: in memory
     question_days: int = 90
     admin_token: SecretStr | None = None
 

@@ -1,6 +1,4 @@
 import logging
-import os
-from pathlib import Path
 from urllib.parse import urlsplit
 
 import anthropic
@@ -55,18 +53,8 @@ def create_llm(settings: Settings) -> LlmPort:
 
 
 def create_usage(settings: Settings) -> UsageStats:
-    """The configured SQLite file, else in memory with a backup in the mounted data directory, else in memory only.
-    A data directory set explicitly but not usable is logged: on a new host it usually means a wrong mount path."""
-    days = settings.question_days
-    if settings.usage_db:
-        return UsageStats(settings.usage_db, question_days=days)
-    storage = Path(settings.data_dir) if settings.data_dir.strip() else None
-    if storage is not None and storage.is_dir() and os.access(storage, os.W_OK):
-        return UsageStats(MEMORY, backup=str(storage / "usage.sqlite3"), question_days=days)
-    if storage is not None and "data_dir" in settings.model_fields_set:
-        log.warning("ANKI_CATALOG_DATA_DIR %s is not a writable directory: usage statistics are kept in memory only",
-                    storage)
-    return UsageStats(MEMORY, question_days=days)
+    """The SQLite file of ANKI_CATALOG_USAGE_DB (on a volume, to keep the counts over restarts), else in memory."""
+    return UsageStats(settings.usage_db or MEMORY, question_days=settings.question_days)
 
 
 def log_turnstile(site_key: str | None, secret: str | None, session_secret: str | None) -> None:
@@ -84,8 +72,7 @@ def log_turnstile(site_key: str | None, secret: str | None, session_secret: str 
 
 def usage_storage(usage: UsageStats) -> str:
     """Where the usage statistics are kept, for the startup log and /admin/status."""
-    return f"saved to {usage.backup}" if usage.backup else usage.path if usage.persistent else \
-        "in memory (reset on restart)"
+    return usage.path if usage.persistent else "in memory (reset on restart)"
 
 
 def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmPort | None = None) -> FastAPI:
@@ -126,7 +113,7 @@ def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmP
                      max_query_chars=settings.max_query_chars, keepalive_seconds=settings.mcp_keepalive_seconds,
                      usage=usage, admin_token=_secret(settings.admin_token),
                      daily_budget_usd=settings.daily_budget_usd,
-                     monthly_budget_usd=settings.monthly_budget_usd, usage_save_seconds=settings.usage_save_seconds,
+                     monthly_budget_usd=settings.monthly_budget_usd,
                      client_ip=client_ip, commit=settings.commit, mcp_server=mcp_server, model=settings.model,
                      usage_storage=usage_storage(usage), noindex=settings.noindex)
     if settings.noindex:

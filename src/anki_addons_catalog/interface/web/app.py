@@ -91,7 +91,6 @@ class WebContext:
     admin_token: str | None = None
     daily_budget_usd: float = 0.0
     monthly_budget_usd: float = 0.0
-    usage_save_seconds: int = 0
     client_ip: ClientIp = field(default_factory=ClientIp)
     commit: str | None = None
     mcp_server: str = "given"  # "in-process", the URL of a remote MCP server, or "given" (tests)
@@ -160,11 +159,6 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
             await ctx.catalog_port.ping()
             await asyncio.sleep(ctx.keepalive_seconds)
 
-    async def save_usage() -> None:
-        while ctx.usage.backup and ctx.usage_save_seconds > 0:
-            await asyncio.sleep(ctx.usage_save_seconds)
-            await asyncio.to_thread(ctx.usage.save)
-
     async def load_addon_index() -> None:
         """Loads the id index early, so the first visitor typing an addon id gets suggestions quickly."""
         try:
@@ -174,8 +168,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
-        tasks = [asyncio.create_task(keepalive()), asyncio.create_task(save_usage()),
-                 asyncio.create_task(load_addon_index())]
+        tasks = [asyncio.create_task(keepalive()), asyncio.create_task(load_addon_index())]
         probe = ctx.human.start_probe()  # logs whether the app can reach Cloudflare siteverify
         if probe is not None:
             tasks.append(probe)

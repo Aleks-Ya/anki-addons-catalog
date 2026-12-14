@@ -115,11 +115,11 @@ it runs on Fly.io (see [On Fly.io](#on-flyio)).
 - **Outgoing network:** the Anthropic API, the HF Hub (`huggingface.co` and its CDN) and, when Turnstile is on,
   Cloudflare's siteverify at `challenges.cloudflare.com`.
 - **Visitor IP:** the header and the number of proxy hops of the host's proxy (see [Visitor IP](#visitor-ip)).
-- **Volume (optional):** keeps the usage counters and the AI question log over restarts (see
+- **Volume (optional):** a disk that keeps the usage counters and the AI question log over restarts (see
   [Usage statistics](#usage-statistics)). The container runs as uid 1000, which must be able to write to it.
 - **Health check:** `GET /healthz` returns `{"status": "ok", "version": …, "commit": …}`.
-- **Shutdown:** on SIGTERM the app saves the usage counters and stops; the few seconds that hosts wait before
-  SIGKILL are enough.
+- **Shutdown:** on SIGTERM the app stops gracefully. SQLite writes each change to the usage file at once, so a stop
+  or a crash loses no counts.
 
 ### Settings
 
@@ -135,7 +135,7 @@ Production uses these settings; [Configuration](README.md#configuration) lists a
 | `ANKI_CATALOG_TURNSTILE_SITE_KEY` | plain | see [Cloudflare Turnstile](#cloudflare-turnstile) |
 | `ANKI_CATALOG_PUBLIC_URL` | plain | the site's address, when it is not `https://www.anki-addons-catalog.com` |
 | `ANKI_CATALOG_CLIENT_IP_HEADER`, `ANKI_CATALOG_PROXY_HOPS`, `ANKI_CATALOG_CLIENT_IP_HOSTS` | plain | when the host's proxy needs it, see [Visitor IP](#visitor-ip) |
-| `ANKI_CATALOG_USAGE_DB` or `ANKI_CATALOG_DATA_DIR` | plain | with a volume, see [Usage statistics](#usage-statistics) |
+| `ANKI_CATALOG_USAGE_DB` | plain | a file on the volume, see [Usage statistics](#usage-statistics) |
 
 Optionally adjust `ANKI_CATALOG_DAILY_BUDGET_USD`, `ANKI_CATALOG_MONTHLY_BUDGET_USD` (keep it under the workspace
 spend limit in the Claude Console) and `ANKI_CATALOG_RATE_LIMIT_PER_HOUR`.
@@ -223,19 +223,14 @@ curl -su "admin:$ANKI_CATALOG_ADMIN_TOKEN" https://www.anki-addons-catalog.com/a
 
 Or download `usage.sqlite3` from the volume and query the `questions` table with `sqlite3`.
 
-The counters persist on a volume:
-- A disk volume: set `ANKI_CATALOG_USAGE_DB=<volume>/usage.sqlite3`. SQLite writes to the file in place, so a crash
-  loses nothing. The startup log says "Usage statistics: <volume>/usage.sqlite3".
-- A volume that cannot update a file in place, like HF's Storage Bucket: set `ANKI_CATALOG_DATA_DIR` to its mount
-  path (default `/data`). The counters then live in an in-memory SQLite database: it is restored from
-  `usage.sqlite3` in that directory on start and written back as a whole every `ANKI_CATALOG_USAGE_SAVE_SECONDS` and
-  on shutdown. A crash loses at most that interval; a damaged file is logged and replaced. The startup log says
-  "Usage statistics: saved to /data/usage.sqlite3". When the setting is given but the path is not a writable
-  directory, the startup log has a warning.
+The counters persist in the SQLite file `ANKI_CATALOG_USAGE_DB` on a disk volume (on Fly.io
+`/data/usage.sqlite3`). SQLite writes each change to the file at once, so a crash loses nothing. The startup log says
+"Usage statistics: /data/usage.sqlite3". Without the setting the counters are in memory and reset on restart: the
+startup log says "in memory (reset on restart)", and `/admin/usage` warns about it. The question log drops questions
+older than `ANKI_CATALOG_QUESTION_DAYS` whenever a question is recorded.
 
-The daily and monthly budgets resume from the restored counters. Without a volume the counters reset on restart. To
-move the counters to another volume, copy `usage.sqlite3`: the saved file is a normal SQLite database, so
-`ANKI_CATALOG_USAGE_DB` can point to it.
+The daily and monthly budgets resume from the counters in the file. To move the counters to another volume, copy
+`usage.sqlite3` while the app is stopped, or replace it and restart the app (see [On Fly.io](#on-flyio)).
 
 ### Change the AI model
 

@@ -3,7 +3,7 @@
 app = "anki-addons-catalog"
 primary_region = "iad"
 swap_size_mb = 512  # a safety net for spikes; a dataset reload peaks at about 490 MB of the 1 GB
-kill_signal = "SIGTERM"  # the app saves the usage counters on SIGTERM
+kill_signal = "SIGTERM"  # uvicorn stops gracefully on SIGTERM
 kill_timeout = 10
 
 [build]

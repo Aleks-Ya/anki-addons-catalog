@@ -3,7 +3,7 @@
 app = "anki-addons-catalog-staging"
 primary_region = "iad"
 swap_size_mb = 512
-kill_signal = "SIGTERM"  # the app saves the usage counters on SIGTERM
+kill_signal = "SIGTERM"  # uvicorn stops gracefully on SIGTERM
 kill_timeout = 10
 
 [build]
