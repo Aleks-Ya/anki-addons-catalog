@@ -182,7 +182,7 @@ if any check fails:
   tests nothing. If the deployed commit changed AI search, pick a question that exercises the change instead.
 - The visitor's IP: `/admin/client-ip`, asked as the admin with a fake address in `X-Forwarded-For`,
   `Fly-Client-IP` and `CF-Connecting-IP` (also through the custom domain on production), must return your public
-  address, not the fake one, not an internal one of the proxy and not a shared key. Otherwise every visitor can fake
+  address, not the fake one and not an internal one of the proxy. Otherwise every visitor can fake
   the address and skip the rate limit, or all visitors share one limit: set `ANKI_CATALOG_CLIENT_IP_HEADER` or
   `ANKI_CATALOG_PROXY_HOPS` from the headers in the detail (README-DEV, "Visitor IP"). On Fly.io the app reads
   `Fly-Client-IP`, which Fly's proxy sets on every hostname. A 404 means the deployed version has no such page

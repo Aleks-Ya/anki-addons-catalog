@@ -134,7 +134,7 @@ Production uses these settings; [Configuration](README.md#configuration) lists a
 | `ANKI_CATALOG_TURNSTILE_SECRET` | secret | see [Cloudflare Turnstile](#cloudflare-turnstile) |
 | `ANKI_CATALOG_TURNSTILE_SITE_KEY` | plain | see [Cloudflare Turnstile](#cloudflare-turnstile) |
 | `ANKI_CATALOG_PUBLIC_URL` | plain | the site's address, when it is not `https://www.anki-addons-catalog.com` |
-| `ANKI_CATALOG_CLIENT_IP_HEADER`, `ANKI_CATALOG_PROXY_HOPS`, `ANKI_CATALOG_CLIENT_IP_HOSTS` | plain | when the host's proxy needs it, see [Visitor IP](#visitor-ip) |
+| `ANKI_CATALOG_CLIENT_IP_HEADER`, `ANKI_CATALOG_PROXY_HOPS` | plain | when the host's proxy needs it, see [Visitor IP](#visitor-ip) |
 | `ANKI_CATALOG_USAGE_DB` | plain | a file on the volume, see [Usage statistics](#usage-statistics) |
 
 Optionally adjust `ANKI_CATALOG_DAILY_BUDGET_USD`, `ANKI_CATALOG_MONTHLY_BUDGET_USD` (keep it under the workspace
@@ -178,12 +178,6 @@ address it saw, on every hostname, and replaces a value the visitor sent. Its `X
 own address, so the default would take the wrong entry. This holds while `www` is **DNS only** in Cloudflare; behind
 the Cloudflare proxy, Fly would see Cloudflare's addresses.
 
-Some proxies pass the visitor's IP on some hostnames only (HF's custom domain passed none, and the visitor's own
-`X-Forwarded-For` arrived unchanged). Then set
-`ANKI_CATALOG_CLIENT_IP_HOSTS` to the hostnames where the proxy passes the IP: requests to other hostnames get one
-shared rate-limit key, so a faked address doesn't help there. The price: all visitors on those hostnames share
-`ANKI_CATALOG_RATE_LIMIT_PER_HOUR` questions an hour. Empty (the default) trusts every hostname.
-
 To see what a host's proxy sends, open `/admin/client-ip` with the admin login (see
 [Usage statistics](#usage-statistics)), e.g. with a fake entry:
 
@@ -192,10 +186,10 @@ curl -su "admin:$ANKI_CATALOG_ADMIN_TOKEN" -H "X-Forwarded-For: 203.0.113.7" \
   https://anki-addons-catalog.fly.dev/admin/client-ip
 ```
 
-It returns the address the app uses (`client_ip`), the setting, the hostname, whether it shares one limit
-(`shared`) and the proxy headers as they arrived. `client_ip` must be your own public address, not the fake one and
-not an internal one of the proxy; on a hostname without the visitor's IP, `shared` must be true. The `/deploy` smoke
-test checks this on the site and the custom domain.
+It returns the address the app uses (`client_ip`), the setting, the hostname and the proxy headers as they arrived.
+`client_ip` must be your own public address, not the fake one and not an internal one of the proxy. The `/deploy`
+smoke test checks this on the site and the custom domain. Pick a host whose proxy passes the visitor's IP on every
+hostname the site uses: otherwise visitors there can fake it.
 
 ### Usage statistics
 

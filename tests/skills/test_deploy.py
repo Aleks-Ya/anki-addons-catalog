@@ -291,11 +291,6 @@ def test_client_ip() -> None:
     assert not smoke.client_ip(401, "")[0]
 
 
-def test_client_ip_shared() -> None:
-    body = json.dumps({"client_ip": "shared:www.example.com", "host": "www.example.com", "shared": True})
-    assert "ANKI_CATALOG_CLIENT_IP_HOSTS" in smoke.client_ip(200, body)[1] and not smoke.client_ip(200, body)[0]
-
-
 def test_robots() -> None:
     open_ = "User-agent: *\nDisallow: /api/\nSitemap: https://example.org/sitemap.xml\n"
     closed = "User-agent: *\nDisallow: /\n"

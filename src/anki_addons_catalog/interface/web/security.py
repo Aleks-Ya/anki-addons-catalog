@@ -6,7 +6,7 @@ import secrets
 import socket
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Iterable
+from collections.abc import Awaitable, Callable
 from functools import partial
 from typing import Any
 
@@ -66,31 +66,15 @@ class ClientIp:
     so only the last `hops` entries are trustworthy: the address is the `hops`-th entry from the right. Another
     header (e.g. CF-Connecting-IP) holds one address. Without the header, or with no header configured, it is the
     TCP peer address.
-
-    Some proxies set the header on some hostnames only (HF's did on `*.hf.space` but not on a custom domain, where
-    the visitor's own header arrived unchanged). With `hosts`, the header counts only on those hostnames; requests to
-    any other hostname get one shared key, `shared:<host>`, so a faked address doesn't help there.
     """
 
-    def __init__(self, header: str = FORWARDED_FOR, hops: int = 1, hosts: Iterable[str] = ()) -> None:
+    def __init__(self, header: str = FORWARDED_FOR, hops: int = 1) -> None:
         if hops < 1:
             raise ValueError(f"hops must be at least 1, not {hops}")
         self.header = header.strip().lower()
         self.hops = hops
-        self.hosts = frozenset(h for h in (_hostname(host) for host in hosts) if h)
-
-    @staticmethod
-    def host(request: Request) -> str:
-        """The hostname the request was sent to, from the Host header."""
-        return _hostname(request.headers.get("host", ""))
-
-    def shared(self, request: Request) -> bool:
-        """Whether the request came to a hostname whose proxy passes no visitor address."""
-        return bool(self.hosts) and self.host(request) not in self.hosts
 
     def __call__(self, request: Request) -> str:
-        if self.shared(request):
-            return f"shared:{self.host(request)}"
         value = request.headers.get(self.header, "").strip() if self.header else ""
         if value and self.header == FORWARDED_FOR:
             entries = [entry.strip() for entry in value.split(",")]
@@ -106,17 +90,7 @@ class ClientIp:
             source = f"entry {self.hops} from the right of X-Forwarded-For"
         else:
             source = self.header
-        if self.hosts:
-            source += f" on {', '.join(sorted(self.hosts))}; other hosts share one limit"
         return source
-
-
-def _hostname(value: str) -> str:
-    """A Host header or a configured hostname without the port, in lower case (an IPv6 literal keeps its brackets)."""
-    value = value.strip().lower()
-    if value.startswith("["):  # [::1]:8000
-        return value.split("]", 1)[0] + "]"
-    return value.split(":", 1)[0]
 
 
 class HumanCheck:

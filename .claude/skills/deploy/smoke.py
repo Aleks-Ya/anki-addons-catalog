@@ -212,14 +212,12 @@ def answer(events: list[tuple[str, Any]], token_var: str) -> Check:
 
 def client_ip(status: int, body: str) -> Check:
     """Checks /admin/client-ip, asked with a fake address in every client-IP header: the app must take the address
-    the proxy saw, not the visitor's fake one, and not a proxy's internal one or one shared key (all visitors would
-    share one rate limit)."""
+    the proxy saw, not the visitor's fake one, and not a proxy's internal one (all visitors would share one rate
+    limit)."""
     if status == 404:
         return False, "HTTP 404: no /admin/client-ip (a version before it?) or no ANKI_CATALOG_ADMIN_TOKEN on the host"
     try:
         data = json.loads(body)
-        if data.get("shared"):
-            return False, f"all visitors on {data.get('host')} share one limit: add it to ANKI_CATALOG_CLIENT_IP_HOSTS"
         address = ipaddress.ip_address(data["client_ip"])
     except (ValueError, KeyError, TypeError, AttributeError):
         return False, f"HTTP {status}: {body[:200]}"
