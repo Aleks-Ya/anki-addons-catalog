@@ -16,7 +16,7 @@
 </p>
 {% endif %}
 {% if q %}
-{% with ai_button="Ask the AI" %}{% include "_ai_answer.html" %}{% endwith %}
+{% include "_ai_answer.html" %}
 {% endif %}
 <section>
   <h2>{% if q %}Keyword matches{% else %}All addons{% endif %} <small>({{ results.total }})</small></h2>

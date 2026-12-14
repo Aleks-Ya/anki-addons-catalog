@@ -86,18 +86,18 @@ bootstrap        settings -> adapters -> services -> FastAPI app
 The keyword results (`search_addons`) are rendered server-side under the AI answer, so the page is useful even
 when the AI is unavailable or over budget.
 
-The AI question starts by itself only when the visitor has just typed it in the search box, or when its answer is
-cached; otherwise the visitor clicks the button in the AI answer section (on the search and the alternatives page).
-Questions that started on every page load were mostly cancelled by a filter change, which reloads the page, or by a
-quick exit, but still cost money: in November 2026 they were more than half of the AI spend.
-- A typed question: the search box puts it into `sessionStorage` on submit, and the search page starts the AI when
-  its query matches (once). The URL is the same for a typed question and a link, so it cannot tell them apart.
-- A cached answer: on load the page asks `/api/ask?cached=1`, which returns only a cached answer, or a `not_cached`
-  event that shows the button. A cached answer costs nothing, so this request skips Turnstile and the rate limit.
+The AI question starts by itself when the page loads (the search page with a question, and the alternatives page),
+with no button to click:
+1. The page asks `/api/ask?cached=1`, which returns only a cached answer, or a `not_cached` event. A cached answer
+   costs nothing, so this request skips Turnstile and the rate limit.
+2. The `not_cached` event says whether the visitor has a Turnstile pass. Without one, the page runs the human check
+   (most visitors never see the widget; the others click its checkbox, their only click).
+3. The page asks the question.
 
-The `not_cached` event also says whether the visitor has a Turnstile pass. Without one, the page runs the human check
-at once (it is free, and most visitors never see the widget), so a click on the button starts the AI without waiting
-for Turnstile.
+Questions that start on every page load are often cancelled by a filter change, which reloads the page, or by a quick
+exit, but still cost money: in November 2026 they were more than half of the AI spend, so for a while the AI started
+only after a click on a button. In December 2026 the button was removed: visitors' convenience matters more than
+this cost.
 
 ## Deploy
 

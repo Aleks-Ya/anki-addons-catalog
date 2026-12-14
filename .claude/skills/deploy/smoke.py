@@ -7,7 +7,7 @@ Run from the repository root. Gets the headers the host needs (none on Fly.io) a
 one "PASS|FAIL <check>: <detail>" line per check and exits 0 when all pass, 1 otherwise.
 --page also checks a page the deployed commit changed: it must return 200 and, with `=<text>`, contain the text.
 A --page path may have a query: the text starts at the "=" after the last parameter's value, e.g.
---page "/search?q=kanji=Ask the AI".
+--page "/search?q=kanji=AI answer".
 The MCP server and Turnstile checks read /admin/status as the admin, not a host's log. The MCP server must run
 in-process. Turnstile must be as the target sets it (`target.py`). On production it is on with the real keys: the
 search page has the real site key, and the status says "on" with the probe checks of siteverify and of the secret

@@ -333,7 +333,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
                   q: str = "", cached: bool = False) -> StreamingResponse:
         """The AI answer as Server-Sent Events. With `cached`, only a cached answer (it costs nothing, so it needs no
         human check and no rate limit), else a `not_cached` event that says whether the visitor has a Turnstile pass:
-        without one, the page runs the human check while the visitor reads it."""
+        without one, the page runs the human check, then asks."""
         query = q.strip()
         admin = is_admin(credentials)  # the deploy smoke test: no Turnstile and no rate limit; the budget still applies
 

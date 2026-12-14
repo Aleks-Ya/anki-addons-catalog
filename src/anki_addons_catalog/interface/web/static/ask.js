@@ -1,8 +1,6 @@
-// Streams the AI answer from /api/ask (Server-Sent Events). It starts by itself when the visitor has just typed the
-// question in the search box, or when the answer is cached (free, no human check); otherwise after a click on the
-// button, as a question that starts on every page load is mostly cancelled by a filter change or a quick exit, but
-// still costs money. The human check is free, so it runs while the visitor reads the page, and the click starts the
-// AI at once.
+// Streams the AI answer from /api/ask (Server-Sent Events). It starts by itself when the page loads: first a request
+// for a cached answer (free, no human check), then, without a cached answer, the Turnstile check when the visitor
+// has no pass, then the question.
 (() => {
   const root = document.getElementById("ai");
   if (!root) return;
@@ -12,7 +10,6 @@
   const answer = document.getElementById("ai-answer");
   const addons = document.getElementById("ai-addons");
   const widget = document.getElementById("ai-turnstile");
-  const button = document.getElementById("ai-start");
 
   const setStatus = (text, busy = true) => {
     status.replaceChildren();
@@ -32,8 +29,9 @@
 
   // The Turnstile check: resolves to null when the visitor got a pass (a cookie), else to an error text. Most visitors
   // never see the widget. A rejected token is not retried with a widget reset: in Managed mode a reset can pass by
-  // itself, so a wrong secret on the server would ask siteverify in a loop; the callers show the button again instead.
+  // itself, so a wrong secret on the server would ask siteverify in a loop; the visitor reloads the page instead.
   function humanCheck() {
+    setStatus("Starting…");
     return new Promise((resolve) => {
       const render = () => {
         if (!window.turnstile) {  // the script was blocked or failed to load
@@ -44,8 +42,8 @@
           sitekey: siteKey,
           action: "ask",  // the server accepts only tokens for this action
           appearance: "interaction-only",
-          "before-interactive-callback": () => setStatus("Please confirm you are human to use the AI search.", false),
-          "after-interactive-callback": () => setStatus(button.hidden ? "Starting…" : ""),
+          "before-interactive-callback": () => setStatus("Please confirm you are human to get the AI answer.", false),
+          "after-interactive-callback": () => setStatus("Starting…"),
           callback: async (token) => {
             // At once: a token is valid for 5 minutes and only once, the pass for longer.
             const ok = await fetch("/api/verify", {
@@ -54,11 +52,11 @@
               credentials: "same-origin",
             }).then((response) => response.ok, () => false);
             window.turnstile.remove(id);
-            resolve(ok ? null : "The check failed. Please try again.");
+            resolve(ok ? null : "The check failed. Please reload the page to try again.");
           },
           "error-callback": (code) => {
             window.turnstile.remove(id);
-            resolve(`The human check failed (error ${code}). Please try again later.`);
+            resolve(`The human check failed (error ${code}). Please reload the page to try again.`);
             return true;  // handled: Turnstile does not log a warning
           },
           "expired-callback": () => window.turnstile.reset(id),
@@ -70,8 +68,24 @@
     });
   }
 
-  // The human check that runs in the background while the visitor reads the page, before a click on the button.
-  let check = null;
+  // One human check per page: if the server still asks for one after a pass, the cookie did not stick (blocked
+  // cookies), and checking again would loop.
+  let checked = false;
+
+  async function checkThenStart() {
+    if (!siteKey) {
+      showError("AI search is not available right now.");
+      return;
+    }
+    if (checked) {
+      showError("The human check did not work. Please allow cookies for this site and reload the page.");
+      return;
+    }
+    checked = true;
+    const error = await humanCheck();
+    if (error) showError(error);
+    else start();
+  }
 
   function start(cachedOnly = false) {
     setStatus(cachedOnly ? "" : "Starting…");
@@ -102,56 +116,20 @@
     source.addEventListener("done", () => { setStatus(""); finish(); });
     source.addEventListener("not_cached", (e) => {
       finish();
-      button.hidden = false;
-      if (siteKey && !data(e).pass) check = humanCheck();  // free, so the click can start the AI at once
+      if (siteKey && !data(e).pass) checkThenStart();
+      else start();
     });
     source.addEventListener("error", (e) => {
       finish();
-      if (cachedOnly && !e.data && !answer.innerHTML) button.hidden = false;
+      if (cachedOnly && !e.data && !answer.innerHTML) start();  // the free request failed: ask anyway
       else if (e.data) showError(data(e));
       else if (!answer.innerHTML) showError("The connection was interrupted. Please reload the page to try again.");
     });
-    source.addEventListener("verify", async () => {  // a typed question, or the pass expired while the page was open
+    source.addEventListener("verify", () => {  // no pass: the request for a cached answer failed, or the pass expired
       finish();
-      if (!siteKey) {
-        showError("AI search is not available right now.");
-        return;
-      }
-      const error = await humanCheck();
-      if (!error) start();
-      else {
-        showError(error);
-        button.hidden = false;
-      }
+      checkThenStart();
     });
   }
 
-  button.addEventListener("click", async () => {
-    button.hidden = true;
-    if (check) {
-      if (!status.textContent) setStatus("Starting…");  // keeps the request to confirm, if the widget shows
-      const error = await check;
-      check = null;  // after a failure, the next click checks again through the verify event
-      if (error) {
-        showError(error);
-        button.hidden = false;
-        return;
-      }
-    }
-    start();
-  });
-
-  const typed = (() => {
-    try {
-      const value = sessionStorage.getItem("ai-ask");
-      sessionStorage.removeItem("ai-ask");  // once: a reload or a filter change is not typing
-      return value;
-    } catch {
-      return null;
-    }
-  })();
-  const normalize = (text) => (text || "").replace(/\s+/g, " ").trim();
-  button.hidden = true;
-  if (typed !== null && normalize(typed) === normalize(query)) start();
-  else start(true);
+  start(true);
 })();
