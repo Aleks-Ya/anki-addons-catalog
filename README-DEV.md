@@ -371,13 +371,16 @@ as `ANKI_CATALOG_STAGING_ADMIN_TOKEN`) and its own `ANKI_CATALOG_SESSION_SECRET`
 
 The site lives at `www.anki-addons-catalog.com`, and the apex redirects to it.
 
-1. Add the certificate: `fly certs add www.anki-addons-catalog.com --app anki-addons-catalog`. It prints the DNS
-   records it needs. When the domain still points to another host, first add only the `_acme-challenge.www` CNAME
-   it shows, and wait until `fly certs show www.anki-addons-catalog.com --app anki-addons-catalog` says the
-   certificate is issued: then the switch has no downtime.
-2. In the Cloudflare dashboard → **DNS**, set `CNAME www → anki-addons-catalog.fly.dev` with the proxy status **DNS
-   only** (grey cloud), so that Fly sees the visitor's address and renews the certificate itself. Keep no other
-   record at `www`.
+1. Add the certificate: `fly certs add www.anki-addons-catalog.com --app anki-addons-catalog`, then
+   `fly certs setup www.anki-addons-catalog.com --app anki-addons-catalog` for the records. When the domain still
+   points to another host, first add only the `_acme-challenge.www` CNAME it shows (today to
+   `www.anki-addons-catalog.com.8m8682n.flydns.net`, DNS only) as a **new** record with **Add record**. Editing the
+   `www` row instead renames it and takes the site offline. Wait until `fly certs check www.anki-addons-catalog.com
+   --app anki-addons-catalog` says "Issued": then the switch has no downtime. Keep that record: Fly renews the
+   certificate through it.
+2. In the Cloudflare dashboard → **DNS**, set `CNAME www` to the app's own target from `fly certs setup` (today
+   `8m8682n.anki-addons-catalog.fly.dev`) with the proxy status **DNS only** (grey cloud), so that Fly sees the
+   visitor's address. Keep no other record at `www`.
 3. Redirect the apex: add a proxied (orange cloud) `A @ → 192.0.2.1` placeholder record, then two **Redirect
    Rules** (Rules → Redirect Rules), one per protocol (Cloudflare requires the protocol in a wildcard pattern):
    - Wildcard pattern `https://anki-addons-catalog.com/*` → `https://www.anki-addons-catalog.com/${1}`
