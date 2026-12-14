@@ -1,7 +1,8 @@
 // Streams the AI answer from /api/ask (Server-Sent Events). It starts by itself when the visitor has just typed the
 // question in the search box, or when the answer is cached (free, no human check); otherwise after a click on the
 // button, as a question that starts on every page load is mostly cancelled by a filter change or a quick exit, but
-// still costs money.
+// still costs money. The human check is free, so it runs while the visitor reads the page, and the click starts the
+// AI at once.
 (() => {
   const root = document.getElementById("ai");
   if (!root) return;
@@ -29,45 +30,48 @@
     status.append(p);
   };
 
-  // A rejected token shows the button again instead of resetting the widget: in Managed mode a reset can pass by
-  // itself, so a wrong secret on the server would ask siteverify in a loop.
-  function verify() {
-    setStatus("Please confirm you are human to use the AI search.", false);
-    let id;
-    const render = () => {
-      if (!window.turnstile) {  // the script was blocked or failed to load
-        showError("The human check could not load. Please reload the page.");
-        return;
-      }
-      id = window.turnstile.render(widget, {
-        sitekey: siteKey,
-        action: "ask",  // the server accepts only tokens for this action
-        callback: async (token) => {
-          const ok = await fetch("/api/verify", {
-            method: "POST",
-            body: new URLSearchParams({ token }),
-            credentials: "same-origin",
-          }).then((response) => response.ok, () => false);
-          window.turnstile.remove(id);
-          if (ok) {
-            start();
-          } else {
-            showError("The check failed. Please try again.");
-            button.hidden = false;
-          }
-        },
-        "error-callback": (code) => {
-          window.turnstile.remove(id);
-          showError(`The human check failed (error ${code}). Please try again later.`);
-          return true;  // handled: Turnstile does not log a warning
-        },
-        "expired-callback": () => window.turnstile.reset(id),
-        "timeout-callback": () => window.turnstile.reset(id),
-      });
-    };
-    if (window.turnstile || document.readyState === "complete") render();
-    else window.addEventListener("load", render, { once: true });
+  // The Turnstile check: resolves to null when the visitor got a pass (a cookie), else to an error text. Most visitors
+  // never see the widget. A rejected token is not retried with a widget reset: in Managed mode a reset can pass by
+  // itself, so a wrong secret on the server would ask siteverify in a loop; the callers show the button again instead.
+  function humanCheck() {
+    return new Promise((resolve) => {
+      const render = () => {
+        if (!window.turnstile) {  // the script was blocked or failed to load
+          resolve("The human check could not load. Please reload the page.");
+          return;
+        }
+        const id = window.turnstile.render(widget, {
+          sitekey: siteKey,
+          action: "ask",  // the server accepts only tokens for this action
+          appearance: "interaction-only",
+          "before-interactive-callback": () => setStatus("Please confirm you are human to use the AI search.", false),
+          "after-interactive-callback": () => setStatus(button.hidden ? "Starting…" : ""),
+          callback: async (token) => {
+            // At once: a token is valid for 5 minutes and only once, the pass for longer.
+            const ok = await fetch("/api/verify", {
+              method: "POST",
+              body: new URLSearchParams({ token }),
+              credentials: "same-origin",
+            }).then((response) => response.ok, () => false);
+            window.turnstile.remove(id);
+            resolve(ok ? null : "The check failed. Please try again.");
+          },
+          "error-callback": (code) => {
+            window.turnstile.remove(id);
+            resolve(`The human check failed (error ${code}). Please try again later.`);
+            return true;  // handled: Turnstile does not log a warning
+          },
+          "expired-callback": () => window.turnstile.reset(id),
+          "timeout-callback": () => window.turnstile.reset(id),
+        });
+      };
+      if (window.turnstile || document.readyState === "complete") render();
+      else window.addEventListener("load", render, { once: true });
+    });
   }
+
+  // The human check that runs in the background while the visitor reads the page, before a click on the button.
+  let check = null;
 
   function start(cachedOnly = false) {
     setStatus(cachedOnly ? "" : "Starting…");
@@ -96,21 +100,44 @@
       addons.innerHTML = "<h3>Addons in this answer</h3>" + payload.html;
     });
     source.addEventListener("done", () => { setStatus(""); finish(); });
-    source.addEventListener("not_cached", () => { finish(); button.hidden = false; });
+    source.addEventListener("not_cached", (e) => {
+      finish();
+      button.hidden = false;
+      if (siteKey && !data(e).pass) check = humanCheck();  // free, so the click can start the AI at once
+    });
     source.addEventListener("error", (e) => {
       finish();
       if (cachedOnly && !e.data && !answer.innerHTML) button.hidden = false;
       else if (e.data) showError(data(e));
       else if (!answer.innerHTML) showError("The connection was interrupted. Please reload the page to try again.");
     });
-    source.addEventListener("verify", () => {
+    source.addEventListener("verify", async () => {  // a typed question, or the pass expired while the page was open
       finish();
-      if (siteKey) verify(); else showError("AI search is not available right now.");
+      if (!siteKey) {
+        showError("AI search is not available right now.");
+        return;
+      }
+      const error = await humanCheck();
+      if (!error) start();
+      else {
+        showError(error);
+        button.hidden = false;
+      }
     });
   }
 
-  button.addEventListener("click", () => {
+  button.addEventListener("click", async () => {
     button.hidden = true;
+    if (check) {
+      if (!status.textContent) setStatus("Starting…");  // keeps the request to confirm, if the widget shows
+      const error = await check;
+      check = null;  // after a failure, the next click checks again through the verify event
+      if (error) {
+        showError(error);
+        button.hidden = false;
+        return;
+      }
+    }
     start();
   });
 

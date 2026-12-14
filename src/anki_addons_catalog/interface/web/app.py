@@ -332,7 +332,8 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
     async def ask(request: Request, credentials: Annotated[HTTPBasicCredentials | None, Depends(basic_auth)],
                   q: str = "", cached: bool = False) -> StreamingResponse:
         """The AI answer as Server-Sent Events. With `cached`, only a cached answer (it costs nothing, so it needs no
-        human check and no rate limit), else a `not_cached` event."""
+        human check and no rate limit), else a `not_cached` event that says whether the visitor has a Turnstile pass:
+        without one, the page runs the human check while the visitor reads it."""
         query = q.strip()
         admin = is_admin(credentials)  # the deploy smoke test: no Turnstile and no rate limit; the budget still applies
 
@@ -361,7 +362,9 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
             return stream(single("error", f"Please keep the question under {ctx.max_query_chars} characters."))
         if cached:
             answer = await ctx.ask.cached(query, await search_filters(request))
-            return stream(replay(answer) if answer is not None else single("not_cached", None))
+            if answer is not None:
+                return stream(replay(answer))
+            return stream(single("not_cached", {"pass": ctx.human.has_pass(request)}))
         if not admin and not ctx.human.has_pass(request):
             ctx.usage.add(u.AI_VERIFY)
             return stream(single("verify", None))

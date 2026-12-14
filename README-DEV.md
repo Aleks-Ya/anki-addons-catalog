@@ -95,6 +95,10 @@ quick exit, but still cost money: in November 2026 they were more than half of t
 - A cached answer: on load the page asks `/api/ask?cached=1`, which returns only a cached answer, or a `not_cached`
   event that shows the button. A cached answer costs nothing, so this request skips Turnstile and the rate limit.
 
+The `not_cached` event also says whether the visitor has a Turnstile pass. Without one, the page runs the human check
+at once (it is free, and most visitors never see the widget), so a click on the button starts the AI without waiting
+for Turnstile.
+
 ## Deploy
 
 The site is one Docker container built from the `Dockerfile`, so any host that runs a container can serve it. Today

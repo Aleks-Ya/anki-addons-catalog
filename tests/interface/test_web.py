@@ -632,6 +632,8 @@ def test_turnstile_gate(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> No
     client = make_client(turnstile_site_key="site", turnstile_secret="secret", session_secret="s")
     assert sse_events(client.get("/api/ask", params={"q": "kanji"}).text) == [("verify", None)]
     assert 'data-site-key="site"' in client.get("/search?q=kanji").text
+    not_cached = {"q": "kanji", "cached": "1"}  # tells the page whether to run the human check before the click
+    assert sse_events(client.get("/api/ask", params=not_cached).text) == [("not_cached", {"pass": False})]
 
     from anki_addons_catalog.interface.web import security
 
@@ -642,6 +644,7 @@ def test_turnstile_gate(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> No
     assert client.post("/api/verify", data={"token": "bad"}).status_code == 403
     response = client.post("/api/verify", data={"token": "good"})
     assert response.status_code == 200 and PASS_COOKIE in response.cookies
+    assert sse_events(client.get("/api/ask", params=not_cached).text) == [("not_cached", {"pass": True})]
     events = sse_events(client.get("/api/ask", params={"q": "kanji"}).text)
     assert events[-1][0] == "done"
 
@@ -653,12 +656,18 @@ def test_turnstile_gate(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> No
 def test_cached_answers_need_no_turnstile_or_rate_limit(make_client: Any) -> None:
     client = make_client(turnstile_site_key="site", turnstile_secret="secret", session_secret="s",
                          admin_token="secret", rate_limit_per_hour=1)
-    assert sse_events(client.get("/api/ask", params={"q": "kanji", "cached": "1"}).text) == [("not_cached", None)]
+    events = sse_events(client.get("/api/ask", params={"q": "kanji", "cached": "1"}).text)
+    assert events == [("not_cached", {"pass": False})]
     assert sse_events(client.get("/api/ask", params={"q": "kanji"}, auth=("admin", "secret")).text)[-1][0] == "done"
     for _ in range(2):  # beyond the rate limit, without a pass
         events = sse_events(client.get("/api/ask", params={"q": "kanji", "cached": "1"}).text)
         assert [name for name, _ in events] == ["answer", "addons", "done"]
     assert sse_events(client.get("/api/ask", params={"q": "kanji"}).text) == [("verify", None)]
+
+
+def test_not_cached_without_turnstile_needs_no_human_check(make_client: Any) -> None:
+    events = sse_events(make_client().get("/api/ask", params={"q": "kanji", "cached": "1"}).text)
+    assert events == [("not_cached", {"pass": True})]
 
 
 def test_ask_rate_limited_per_pass(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
