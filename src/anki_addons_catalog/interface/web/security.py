@@ -67,8 +67,8 @@ class ClientIp:
     header (e.g. CF-Connecting-IP) holds one address. Without the header, or with no header configured, it is the
     TCP peer address.
 
-    Some proxies set the header on some hostnames only (HF's on `*.hf.space`, not on a custom domain, where the
-    visitor's own header arrives unchanged). With `hosts`, the header counts only on those hostnames; requests to
+    Some proxies set the header on some hostnames only (HF's did on `*.hf.space` but not on a custom domain, where
+    the visitor's own header arrived unchanged). With `hosts`, the header counts only on those hostnames; requests to
     any other hostname get one shared key, `shared:<host>`, so a faked address doesn't help there.
     """
 
@@ -129,7 +129,7 @@ class HumanCheck:
     def __init__(self, site_key: str | None, secret: str | None, session_secret: str | None,
                  pass_ttl_seconds: int, transport: httpx.AsyncBaseTransport | None = None,
                  family_transport: Callable[[str], httpx.AsyncBaseTransport] = family_transport) -> None:
-        self._secret = secret or None  # an empty Space secret is no secret
+        self._secret = secret or None  # an empty secret setting is no secret
         self.state = turnstile_state(site_key or None, self._secret)
         self.site_key = site_key if self._secret else None
         self.session_secret = bool(session_secret)

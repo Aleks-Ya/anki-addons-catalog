@@ -78,8 +78,8 @@ class McpCatalog:
     """CatalogPort over one long-lived MCP client session, reconnected when a call fails.
 
     `server` is the MCP endpoint URL, or an in-process MCPServer. `headers` go with every HTTP request
-    (the HF token, see `bootstrap.mcp_auth_headers`: anonymous requests from a Space share its IP's rate limit and
-    get HTTP 429).
+    (the HF token, see `bootstrap.mcp_auth_headers`: the HF proxy rate-limits anonymous requests to a Space per
+    shared IP and answers HTTP 429).
     """
 
     def __init__(self, server: str | MCPServer, timeout_seconds: float = 120.0,

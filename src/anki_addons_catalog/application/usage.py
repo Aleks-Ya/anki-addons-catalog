@@ -65,8 +65,8 @@ class UsageStats:
     """Daily usage counters in SQLite (UTC days); ":memory:" keeps them only until restart.
 
     With a `backup` file the database lives in memory, is restored from the file on start and is written back as a
-    whole by `save()`. This suits an HF Storage Bucket mounted as a volume: such a mount cannot update a file in place,
-    as SQLite does, but it can replace a whole file.
+    whole by `save()`. This suits a volume that cannot update a file in place, as SQLite does, but can replace a whole
+    file (such as HF's Storage Bucket, which the site used before Fly.io).
 
     The `questions` table logs every AI question (without the visitor's IP) for `question_days` days.
 

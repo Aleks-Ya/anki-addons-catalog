@@ -38,9 +38,10 @@ def mcp_auth_headers(url: str, hf_token: str | None) -> dict[str, str]:
 
 
 def create_mcp_server(settings: Settings) -> MCPServer:
-    """The MCP server in-process, over the HF dataset (more settings in `ANKI_MCP_*` variables). The default, since
-    the HF Space proxy answers requests from the catalog Space to the MCP Space with HTTP 429 in bursts: it limits
-    the outgoing IP that the catalog Space shares with other Spaces, and `HF_TOKEN` does not lift that limit."""
+    """The MCP server in-process, over the HF dataset (more settings in `ANKI_MCP_*` variables). The default: when
+    the catalog ran on an HF Space, the HF proxy answered its requests to the MCP Space with HTTP 429 in bursts (it
+    limited the outgoing IP shared with other Spaces, and `HF_TOKEN` did not lift that limit). In-process, no host's
+    outgoing IP matters."""
     token = _secret(settings.hf_token)
     server: MCPServer
     server, _ = create_mcp_app(McpSettings(log_level=settings.log_level, **({"hf_token": token} if token else {})))
