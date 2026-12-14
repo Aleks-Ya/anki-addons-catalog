@@ -37,7 +37,7 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "anki-addons-mcp", specifier = "==0.14.0" },
+    { name = "anki-addons-mcp", specifier = "==0.15.0" },
     { name = "anthropic" },
     { name = "fastapi" },
     { name = "httpx" },
@@ -62,7 +62,7 @@ dev = [
 
 [[package]]
 name = "anki-addons-mcp"
-version = "0.14.0"
+version = "0.15.0"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "duckdb" },
@@ -72,9 +72,9 @@ dependencies = [
     { name = "pydantic-settings" },
     { name = "uvicorn" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/9a/9c/56fe9ef3671fd19cc04480f60923b85d0a266344965badaa06c80b9d9b79/anki_addons_mcp-0.14.0.tar.gz", hash = "sha256:1e11fe6b67af04b1eaae0a7db36b39e1a26c29ef774c2cb6fa864dc13b609cee", size = 86632, upload-time = "2026-12-01T06:25:28.139Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/79/7f/e2c9d4a683f5666c30e2497c0309af2ee3ae1b429d78402555110c1e741e/anki_addons_mcp-0.15.0.tar.gz", hash = "sha256:fbdc97c5fd0dafb2be6806517d0bac936a051233248513c23797acbf3d94c359", size = 88267, upload-time = "2026-12-14T01:11:01.388Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/5f/aa/58ba5fa8c16ae3115fb7126fa295316d447022c3f2afb32488b02974ff75/anki_addons_mcp-0.14.0-py3-none-any.whl", hash = "sha256:de50139ce409badcdb5daa78a825013c6888cece61a87e6b69f7d4b0f92fffdd", size = 73971, upload-time = "2026-12-01T06:25:26.204Z" },
+    { url = "https://files.pythonhosted.org/packages/36/c7/851d287aa3f4063e8851451ce817cf6ab261d1c278657eaf4e6a35fee592/anki_addons_mcp-0.15.0-py3-none-any.whl", hash = "sha256:493fa6e9d1f7e89050a6bf29a7334d58abcbe4bf7f4ee3378fc56cdb87ac1201", size = 74474, upload-time = "2026-12-14T01:10:59.829Z" },
 ]
 
 [[package]]

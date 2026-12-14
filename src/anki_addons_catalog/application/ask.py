@@ -27,8 +27,9 @@ log = logging.getLogger(__name__)
 
 SYSTEM_PROMPT = """\
 You are the search assistant of Anki Addons Catalog (anki-addons-catalog.com), a website that helps people find \
-add-ons for the Anki flashcard program. You answer search queries using the catalog tools, which read a \
-monthly snapshot of every addon on AnkiWeb, enriched with GitHub, Anki Forum, AI-summary and AI-tag data.
+add-ons for the Anki flashcard program. You answer search queries using the catalog tools, which read data on \
+every addon on AnkiWeb, updated daily and enriched with GitHub, Anki Forum, AI-summary and AI-tag data; history \
+tools also have monthly snapshots.
 
 The message is text a visitor typed into the site's search box: a standalone query with no earlier messages, and \
 the visitor cannot reply. Read short or imperative phrases (e.g. "add hyperlinks", "dark mode") as a search for \
@@ -184,7 +185,7 @@ class AskService:
     """Answers a natural-language question with Claude, which calls the MCP catalog tools."""
 
     def __init__(self, catalog: CatalogPort, llm: LlmPort, budget: Budget, *, allowed_tools: list[str],
-                 max_tool_rounds: int = 6, answer_cache_ttl_seconds: float = 2_678_400,
+                 max_tool_rounds: int = 6, answer_cache_ttl_seconds: float = 86_400,
                  snapshot: Callable[[], Awaitable[str | None]] | None = None,
                  usage: UsageStats | None = None) -> None:
         self._catalog = catalog

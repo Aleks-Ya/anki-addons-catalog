@@ -7,8 +7,8 @@ in plain words, and Claude searches the catalog, checks which addons support you
 are still maintained, and recommends the best fits.</p>
 <h2>Where the data comes from</h2>
 <ul>
-  <li>The <a href="https://huggingface.co/datasets/Ya-Alex/anki-addons">Anki Addons dataset</a>: a monthly snapshot of every addon on
-    <a href="https://ankiweb.net/shared/addons">AnkiWeb</a>, enriched with GitHub, Anki Forum, AI-summary and AI-tag data.</li>
+  <li>The <a href="https://huggingface.co/datasets/Ya-Alex/anki-addons">Anki Addons dataset</a>: data on every addon on
+    <a href="https://ankiweb.net/shared/addons">AnkiWeb</a>, updated every day and enriched with GitHub, Anki Forum, AI-summary and AI-tag data.</li>
   <li>The <a href="https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp">Anki Addons MCP server</a>{% if mcp_version %} (v{{ mcp_version }}){% endif %} gives the AI read-only access to the dataset.
     You can connect it to your own AI assistant, too.</li>
 </ul>
@@ -17,7 +17,7 @@ are still maintained, and recommends the best fits.</p>
 {% endif %}
 <h2>Caveats</h2>
 <ul>
-  <li>Data is refreshed monthly, so the newest updates may be missing.</li>
+  <li>Data is updated once a day, so changes from the last day may be missing.</li>
   <li>AI summaries, AI tags and AI answers can be wrong. Check the AnkiWeb page before installing.</li>
   <li>This site is not affiliated with AnkiWeb or the Anki project.</li>
 </ul>
