@@ -735,22 +735,22 @@ def test_admin_client_ip(make_client: Any) -> None:
 
 
 def test_admin_client_ip_on_a_host_without_the_visitor_ip(make_client: Any) -> None:
-    client = make_client(admin_token="secret", client_ip_hosts="a.hf.space")
+    client = make_client(admin_token="secret", client_ip_hosts="a.example.org")
     data = client.get("/admin/client-ip", headers={"Host": "www.example.com", "X-Forwarded-For": "6.6.6.6"},
                       auth=("admin", "secret")).json()
     assert data["client_ip"] == "shared:www.example.com" and data["shared"] is True
-    assert data["source"] == "entry 1 from the right of X-Forwarded-For on a.hf.space; other hosts share one limit"
+    assert data["source"] == "entry 1 from the right of X-Forwarded-For on a.example.org; other hosts share one limit"
 
 
 def test_rate_limit_shared_on_a_host_without_the_visitor_ip(make_client: Any) -> None:
     """Faked addresses on such a host count against one limit; on the allowed host each address has its own."""
-    client = make_client(rate_limit_per_hour=1, client_ip_hosts="a.hf.space")
+    client = make_client(rate_limit_per_hour=1, client_ip_hosts="a.example.org")
 
     def ask(host: str, ip: str) -> list[str]:
         response = client.get("/api/ask?q=kanji", headers={"Host": host, "X-Forwarded-For": ip})
         return [name for name, _ in sse_events(response.text)]
-    assert ask("a.hf.space", "1.1.1.1")[-1] == "done"
-    assert ask("a.hf.space", "2.2.2.2")[-1] == "done"
+    assert ask("a.example.org", "1.1.1.1")[-1] == "done"
+    assert ask("a.example.org", "2.2.2.2")[-1] == "done"
     assert ask("www.example.com", "3.3.3.3")[-1] == "done"
     assert ask("www.example.com", "4.4.4.4") == ["error"]
 

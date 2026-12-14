@@ -155,22 +155,22 @@ def test_client_ip_from_another_header_or_the_peer() -> None:
     assert security.ClientIp()(ip_request({}, peer=None)) == "unknown"
 
 
-SPACE = "ya-alex-anki-addons-catalog.hf.space"
+ALLOWED = "app.example.org"  # a hostname whose proxy passes the visitor's IP
 
 
-@pytest.mark.parametrize("host", [SPACE, f"{SPACE}:443", "YA-ALEX-Anki-Addons-Catalog.hf.space"])
+@pytest.mark.parametrize("host", [ALLOWED, f"{ALLOWED}:443", "App.Example.Org"])
 def test_client_ip_on_an_allowed_host(host: str) -> None:
-    client_ip = security.ClientIp(hosts=[f" {SPACE} ", ""])
+    client_ip = security.ClientIp(hosts=[f" {ALLOWED} ", ""])
     request = ip_request({"Host": host, "X-Forwarded-For": "6.6.6.6, 1.1.1.1"})
     assert client_ip(request) == "1.1.1.1" and not client_ip.shared(request)
 
 
-@pytest.mark.parametrize(("host", "key"), [("www.anki-addons-catalog.com", "shared:www.anki-addons-catalog.com"),
-                                           ("www.anki-addons-catalog.com:80", "shared:www.anki-addons-catalog.com"),
+@pytest.mark.parametrize(("host", "key"), [("www.example.com", "shared:www.example.com"),
+                                           ("www.example.com:80", "shared:www.example.com"),
                                            ("[::1]:8000", "shared:[::1]"), ("", "shared:")])
 def test_client_ip_shared_on_other_hosts(host: str, key: str) -> None:
     """A proxy that passes no address there: the visitor's own header must not choose the rate-limit key."""
-    client_ip = security.ClientIp(hosts=[SPACE])
+    client_ip = security.ClientIp(hosts=[ALLOWED])
     for fake in ("6.6.6.6", "7.7.7.7"):
         request = ip_request({"Host": host, "X-Forwarded-For": fake})
         assert client_ip(request) == key and client_ip.shared(request)
@@ -187,8 +187,8 @@ def test_client_ip_describe() -> None:
     assert security.ClientIp("x-forwarded-for", 2).describe() == "entry 2 from the right of X-Forwarded-For"
     assert security.ClientIp("CF-Connecting-IP").describe() == "cf-connecting-ip"
     assert security.ClientIp(" ").describe() == "TCP peer address"
-    assert security.ClientIp(hosts=["b.hf.space", "A.hf.space:443"]).describe() == (
-        "entry 1 from the right of X-Forwarded-For on a.hf.space, b.hf.space; other hosts share one limit")
+    assert security.ClientIp(hosts=["b.example.org", "A.example.org:443"]).describe() == (
+        "entry 1 from the right of X-Forwarded-For on a.example.org, b.example.org; other hosts share one limit")
     with pytest.raises(ValueError, match="at least 1"):
         security.ClientIp(hops=0)
 
