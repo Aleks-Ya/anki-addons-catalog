@@ -16,16 +16,16 @@ It runs no CI or local checks (lint, types, tests) before deploying: it just dep
 Work through the steps in order; stop and report if a step can't be completed.
 
 If the argument is `production` or `staging`, that is the target. Otherwise, before step 1, use AskUserQuestion to
-ask which environment to deploy to, with the options `Production` (the public site) and `Staging` (the private test
+ask which environment to deploy to, with the options `Production` (the public site) and `Staging` (the hidden test
 site). Don't mark a default. Use `production` or `staging` as `ENV` in every step. The scripts take `ENV` and know the
-rest from `.claude/skills/deploy/target.py`: the site, the host, the headers a request to the private staging site
-needs, and the admin password in `.env`. Run them from the repository root.
+rest from `.claude/skills/deploy/target.py`: the site, the host, what the smoke test expects there, and the admin
+password in `.env`. Run them from the repository root.
 
 | | Production | Staging |
 |---|---|---|
 | Site | `https://anki-addons-catalog.fly.dev` | `https://anki-addons-catalog-staging.fly.dev` |
 | Custom domain | `https://www.anki-addons-catalog.com` | none |
-| Visibility | public | private |
+| Visibility | public | public, hidden from search engines (noindex) |
 
 The scripts work on any host: what depends on it is in one module per host behind `host.py` (`flyio.py` for
 Fly.io). What is special about Fly.io is in [On Fly.io](#on-flyio) at the end.
@@ -37,7 +37,7 @@ uv run python .claude/skills/deploy/preconditions.py <ENV>
 ```
 
 The script prints one `PASS` or `FAIL` line per check: the host's checks (on Fly.io: `fly`, `login`, `config` and
-exists) and `committed` (nothing is uncommitted, else the files).
+`app`) and `committed` (nothing is uncommitted, else the files).
 
 - Exit 0: continue with step 2.
 - Exit 1: a check of the host failed. Stop and point the user to what the script prints (on Fly.io: install the

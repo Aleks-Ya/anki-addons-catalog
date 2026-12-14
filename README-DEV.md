@@ -329,14 +329,11 @@ plain `fly deploy` stops: deploy with `/deploy`. To create the app again:
      ANKI_CATALOG_SESSION_SECRET=… ANKI_CATALOG_TURNSTILE_SITE_KEY=… ANKI_CATALOG_TURNSTILE_SECRET=…
    ```
 4. Deploy with `/deploy production`.
-5. Once, after the first deploy: a new volume belongs to root, but the container runs as uid 1000.
-   ```bash
-   fly ssh console --app anki-addons-catalog -C "chown 1000:1000 /data"
-   fly apps restart anki-addons-catalog
-   ```
-   The startup log (`fly logs --app anki-addons-catalog --no-tail`) then says "Usage statistics:
-   /data/usage.sqlite3". To bring the counters from another host, put the file in place the same way
-   (`fly ssh sftp shell`), give it to uid 1000 and restart the app.
+5. Check the startup log (`fly logs --app anki-addons-catalog --no-tail`): it says "Usage statistics:
+   /data/usage.sqlite3". Fly gives the mounted volume to the image's user (uid 1000), so the app can write there
+   without any setup. To bring the counters from another host, put `usage.sqlite3` on the volume with
+   `fly ssh sftp shell`, make uid 1000 its owner (`fly ssh console -C "chown 1000:1000 /data/usage.sqlite3"`) and
+   restart the app with `fly apps restart`.
 
 How Fly.io works for this app:
 - `/deploy` builds an export of the commit on Fly's remote builder, with `GIT_SHA` and the commit as the image
