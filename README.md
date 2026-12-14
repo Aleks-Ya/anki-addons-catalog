@@ -1,15 +1,3 @@
----
-title: Anki Addons Catalog
-emoji: 🔎
-colorFrom: blue
-colorTo: indigo
-sdk: docker
-app_port: 7860
-pinned: false
-license: mit
-short_description: AI-powered search over every Anki addon
----
-
 # Anki Addons Catalog
 
 A web catalog of [Anki](https://apps.ankiweb.net) addons with AI-powered search: https://www.anki-addons-catalog.com
