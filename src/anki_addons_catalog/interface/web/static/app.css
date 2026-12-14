@@ -43,13 +43,12 @@ a.tag:hover { border-color: var(--pico-primary); color: var(--pico-primary); }
 
 .actions { display: flex; flex-wrap: wrap; gap: .5rem;
            margin-bottom: var(--pico-typography-spacing-vertical); }  /* a div: a <p> cannot hold the note's <details> */
-.download { position: relative; display: inline-flex; align-items: center; gap: .4rem; }
 .info { display: inline-block; position: relative; margin: 0; padding: 0; border: 0; vertical-align: middle; }
 .info summary { display: inline; list-style: none; cursor: pointer; color: var(--pico-muted-color); font-weight: normal; }
 .info summary::-webkit-details-marker { display: none; }
 .info summary::after { display: none; }
 .info summary:hover, .info[open] summary { color: var(--pico-primary); }
-/* The note opens under its icon, its right edge under the icon's group (the button and the icon, or the table cell);
+/* The note opens under its icon, its right edge under the icon's group (the fact row or the table cell);
    addon.js moves it back inside the screen when it goes past an edge. */
 .info > div { position: absolute; z-index: 10; top: calc(100% + .25rem); right: 0; width: min(22rem, calc(100vw - 2rem));
               margin: 0; padding: .6rem .8rem;
@@ -57,8 +56,8 @@ a.tag:hover { border-color: var(--pico-primary); color: var(--pico-primary); }
               color: var(--pico-dropdown-color); background: var(--pico-dropdown-background-color);
               border: var(--pico-border-width) solid var(--pico-dropdown-border-color);
               border-radius: var(--pico-border-radius); box-shadow: var(--pico-dropdown-box-shadow); }
-th.with-info { position: relative; }
-.download .info, th.with-info .info { position: static; }
+th.with-info, dd.with-info { position: relative; }
+th.with-info .info, dd.with-info .info { position: static; }
 .info > div p { margin: 0 0 .5rem; font-size: inherit; font-weight: normal; }  /* not bold in a <th> */
 .info > div p:last-child { margin-bottom: 0; }
 .facts { margin-bottom: 2rem; }

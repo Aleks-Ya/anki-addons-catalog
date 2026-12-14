@@ -25,7 +25,6 @@
   {% if gh and gh.url %}<a role="button" class="secondary" href="{{ gh.url }}" target="_blank" rel="noopener">GitHub</a>{% endif %}
   {% if forum and forum.anki_forum_url %}<a role="button" class="secondary" href="{{ forum.anki_forum_url }}" target="_blank" rel="noopener">Forum topic</a>{% endif %}
   <a role="button" class="outline" href="/addon/{{ a.id }}/alternatives{% if anki %}?anki={{ anki | urlencode }}{% endif %}">Find alternatives</a>
-  {% if newest_package %}<span class="download"><a role="button" class="secondary" href="{{ newest_package.download_url }}" rel="noopener" title="{{ newest_package.file_name }}, {{ newest_package.size_bytes | filesizeformat if newest_package.size_bytes is not none else 'size unknown' }}">Download .ankiaddon</a>{{ download_info(a.id) }}</span>{% endif %}
 </div>
 
 <div class="grid facts">
@@ -40,6 +39,8 @@
                                 "description": "from the AnkiWeb description"} %}
       <dt>License</dt><dd>{% if a.license %}{{ a.license.spdx_id }}{% if a.license.source in license_sources %} <small>({{ license_sources[a.license.source] }})</small>{% endif %}
         {%- else %}Not found <small>(this does not mean that the addon has no license)</small>{% endif %}</dd>
+      {% if newest_package %}<dt>Package</dt><dd class="with-info"><a href="{{ newest_package.download_url }}" rel="noopener" title="{{ newest_package.file_name }}">Download</a>
+        {%- if newest_package.size_bytes is not none %} <small>{{ newest_package.size_bytes | filesizeformat }}</small>{% endif %} {{ download_info(a.id) }}</dd>{% endif %}
       {% if a.package and a.package.clamav_signatures is not none %}<dt>Virus scan</dt><dd>
         {%- if a.package.clamav_signatures %}ClamAV matched: {{ a.package.clamav_signatures | join(", ") }}{% else %}No ClamAV match{% endif %}
         <small>A match does not prove malware. No match does not prove that the code is safe.</small></dd>{% endif %}
