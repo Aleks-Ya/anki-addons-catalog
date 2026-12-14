@@ -8,7 +8,7 @@ disable-model-invocation: true
 # push
 
 Push `main` and drive it to a fully green state: CI passing and no new SonarCloud issues. Work through the steps
-in order; stop and report if a step can't be completed. This skill does not deploy: the HuggingFace Space is
+in order; stop and report if a step can't be completed. This skill does not deploy: the Fly.io apps are
 updated only by `/deploy`.
 
 ## 1. Verify a clean working tree

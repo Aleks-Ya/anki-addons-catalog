@@ -4,7 +4,7 @@ local: the tip of the local main branch, which may not be pushed yet.
 dev: the tip of origin/main (usually a .dev0 version right after /release).
 release: the newest commit on main or origin/main whose __version__ is a plain X.Y.Z (the /release commit; it may be
 unpushed).
-deployed: the commit the host was last given (on HF: the Space remote's main), which may not run yet.
+deployed: the commit the host was last given (on Fly.io: the image label of its machines), which may not run yet.
 running: the stage and the sha the host runs.
 Usage: uv run python candidates.py <production|staging>
 Each commit line is "<name>: <sha> <version> <pushed|tagged|unpushed>", or "<name>: none". pushed means the commit is

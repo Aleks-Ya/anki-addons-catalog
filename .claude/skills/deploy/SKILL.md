@@ -1,13 +1,13 @@
 ---
 name: deploy
-description: Deploy any version of main to the production HuggingFace Space or the private staging Space and see it running — ask which environment to deploy to (unless the argument `production` or `staging` names it), suggest the development heads (local and pushed) and the latest release, ask which one to deploy, push it without running CI or local checks to the Space's remote, wait for the Space to rebuild on that commit, and smoke-test the live site. Use when the user says "deploy", "/deploy", "/deploy staging", or asks to update/redeploy the HuggingFace Space.
+description: Deploy any version of main to the production Fly.io app or the staging app and see it running — ask which environment to deploy to (unless the argument `production` or `staging` names it), suggest the development heads (local and pushed) and the latest release, ask which one to deploy, build and deploy that commit with `fly deploy` without running CI or local checks, wait until the app runs it, and smoke-test the live site. Use when the user says "deploy", "/deploy", "/deploy staging", or asks to update/redeploy the site on Fly.io.
 allowed-tools: Bash(git *) Bash(uv *)
 disable-model-invocation: true
 ---
 
 # deploy
 
-Deploy a version of `main` to the host (today a HuggingFace Space, README-DEV.md → "Deploy")
+Deploy a version of `main` to the host (today Fly.io, README-DEV.md → "Deploy")
 and verify that the host runs the deployed commit. The user picks the version: usually the development head of `main`
 (local or on GitHub) or the latest release (the commit `/release` made before switching to the next `.dev0` version),
 but any commit can be deployed, pushed to GitHub or not. It deploys commits only: when step 1 finds uncommitted
@@ -23,12 +23,12 @@ needs, and the admin password in `.env`. Run them from the repository root.
 
 | | Production | Staging |
 |---|---|---|
-| Site | `https://ya-alex-anki-addons-catalog.hf.space` | `https://ya-alex-anki-addons-catalog-staging.hf.space` |
+| Site | `https://anki-addons-catalog.fly.dev` | `https://anki-addons-catalog-staging.fly.dev` |
 | Custom domain | `https://www.anki-addons-catalog.com` | none |
 | Visibility | public | private |
 
-The scripts work on any host: what depends on it is in one module per host behind `host.py` (`hf.py` for
-HuggingFace). What is special about HF is in [On HuggingFace](#on-huggingface) at the end.
+The scripts work on any host: what depends on it is in one module per host behind `host.py` (`flyio.py` for
+Fly.io). What is special about Fly.io is in [On Fly.io](#on-flyio) at the end.
 
 ## 1. Preconditions
 
@@ -36,12 +36,12 @@ HuggingFace). What is special about HF is in [On HuggingFace](#on-huggingface) a
 uv run python .claude/skills/deploy/preconditions.py <ENV>
 ```
 
-The script prints one `PASS` or `FAIL` line per check: the host's checks (on HF: `remote`, the Space's git remote
+The script prints one `PASS` or `FAIL` line per check: the host's checks (on Fly.io: `fly`, `login`, `config` and
 exists) and `committed` (nothing is uncommitted, else the files).
 
 - Exit 0: continue with step 2.
-- Exit 1: a check of the host failed. Stop and point the user to what the script prints (on HF: the
-  `git remote add` command) and to README-DEV.md → "On HuggingFace".
+- Exit 1: a check of the host failed. Stop and point the user to what the script prints (on Fly.io: install the
+  CLI, `fly auth login`, or create the app) and to README-DEV.md → "On Fly.io".
 - Exit 2: there are uncommitted changes, and only commits can be deployed. Stop and use AskUserQuestion, with the
   files in the question, e.g. "These changes are not committed and would not be deployed: M src/app.py. Commit them
   first?". Options, with no default:
@@ -92,13 +92,14 @@ It prints the full sha of the commit (`TARGET` from here on; `Not a commit` mean
   dev commit); the script lists the commits the host would lose. On staging, continue with step 3 without asking. On
   production, show the user those commits and ask them to confirm with AskUserQuestion; continue only after they
   confirm.
-- `foreign`: the host has commits that exist nowhere else (e.g. edits made on huggingface.co). Stop and report the
+- `foreign`: the host has commits that exist nowhere else (e.g. a deploy from another clone). Stop and report the
   commits the script lists; never overwrite them.
 
 ## 3. Deploy
 
-Run the `command:` line that `plan_push.py` printed, as it is. If it fails, see
-[On HuggingFace](#on-huggingface) for an authentication error; for any other reason, stop and report.
+Run the `command:` line that `plan_push.py` printed, as it is, with a Bash timeout of 600000 ms: on Fly.io it builds
+the image on Fly's remote builder and returns when the machine runs it, which takes a few minutes. If it fails, see
+[On Fly.io](#on-flyio) for an authentication error; for any other reason, stop and report.
 
 ## 4. Wait for the host to build and start
 
@@ -111,33 +112,33 @@ uv run python .claude/skills/deploy/wait_running.py <TARGET> <ENV>
 
 It exits 0 when the host runs `TARGET`, 1 on an error stage and 2 on timeout.
 
-- Exit 1: stop. Report the stage and where to read the logs ([On HuggingFace](#on-huggingface)). Reproduce a build
+- Exit 1: stop. Report the stage and where to read the logs ([On Fly.io](#on-flyio)). Reproduce a build
   failure locally with `docker build .` if useful.
 - Exit 2: stop and report the last stage seen.
 
 ### Check that the image was really rebuilt
 
-A host can serve the old image while it reports the new commit (on HF, its Docker layer cache does that). Check the
-build:
+A host can serve the old image while it reports the new commit (HF's layer cache did that; on Fly.io the build is
+an export of the commit, so this is a cheap confirmation). Check the build:
 
 ```bash
 uv run python .claude/skills/deploy/check_build.py <TARGET> <PREVIOUS> <ENV>
 ```
 
 It exits 0 for a fresh build of `TARGET`. It exits 1 when the latest build is for another commit or reused files
-that changed between `PREVIOUS` and `TARGET`, and prints why. It exits 2 when the check can't run (on HF: it can't
-read the build log, which needs the stored HF token). Skip this check when step 2 found nothing to deploy.
+that changed between `PREVIOUS` and `TARGET`, and prints why. It exits 2 when the check can't run (on Fly.io: it can't
+read the machines). Skip this check when step 2 found nothing to deploy.
 
 On exit 1, ask the user with AskUserQuestion whether to rebuild without cache (same commit; the site is down for
 about a minute). Only after they confirm:
 
 ```bash
 uv run python .claude/skills/deploy/restart.py <ENV>
-uv run python .claude/skills/deploy/wait_running.py --restarted <TARGET> <ENV>
+uv run python .claude/skills/deploy/wait_running.py <TARGET> <ENV>
 uv run python .claude/skills/deploy/check_build.py <TARGET> <PREVIOUS> <ENV>
 ```
 
-`--restarted` waits for the host to stop running first, since the old container already reports `TARGET`. If the
+`restart.py` returns when the host runs the rebuilt image (use the same Bash timeout as in step 3). If the
 check still fails, or the user declines, stop and report. On exit 2, report it and rely on the version checks in
 step 5.
 
@@ -150,9 +151,8 @@ uv run python .claude/skills/deploy/smoke.py <TARGET> <ENV> --ask "Maintained fo
 The script reads only the site, so it works on any host. It prints one `PASS` or `FAIL` line per check and exits 1
 if any check fails:
 
-- `/healthz` (and on production the custom domain) must report the version of `TARGET`, and the commit when the image
-  knows it (not on HF). Development versions don't change on every commit, so where the image doesn't know its
-  commit, the running sha and the build check (step 4) prove the new commit is live, not the version.
+- `/healthz` (and on production the custom domain) must report the version and the commit of `TARGET`: the deploy
+  passes the commit to the build as `GIT_SHA`. "no commit" means the image was built some other way.
 - The home page must contain "Highest rated", the search must return at least one card, and the add-on and top
   pages must return 200. These pages read from the in-process MCP server, which loads the dataset from the HF Hub on
   start, so the first page can take seconds.
@@ -163,16 +163,16 @@ if any check fails:
   has no such page (before 0.12.0) or the site has no `ANKI_CATALOG_ADMIN_TOKEN`.
 - `MCP server`: the server must be `in-process`; the detail gives the dataset date and the number of "Catalog
   unavailable" pages since the start. A URL means the setting `ANKI_CATALOG_MCP_URL` is set: warn the user, since
-  the HF proxy answers requests from the catalog Space to the MCP Space with HTTP 429 in bursts (README-DEV, "MCP
-  server").
-- `Turnstile` must be on on production and off on staging (HF blocks the call to Cloudflare's siteverify, so it
-  cannot work there; README-DEV, "Staging"). On production the search page must have a site key other than the test
-  key `1x00000000000000000000AA`, the status must say "on", and the probe checks "HTTPS siteverify, default" and
-  "secret" must be ok, with the real secret ("accepted by Cloudflare"). Other failed probe checks (e.g. IPv6) are
-  only listed in the detail. On staging the search page must have no site key and the status must say "off": a key,
-  "on" or a half-done setup ("off (no …)") means a Turnstile setting is still on staging. On a failure, see
-  README-DEV, "Cloudflare Turnstile". "Probe running: not finished" means the probe has not finished: run the script
-  again once.
+  the MCP Space on HF has answered with HTTP 429 in bursts (README-DEV, "MCP server").
+- `Turnstile` must be on with the real keys on both targets (`turnstile` in `target.py`): the search page must have
+  a site key other than the test key `1x00000000000000000000AA`, the status must say "on", and the probe checks
+  "HTTPS siteverify, default" and "secret" must be ok, with the real secret ("accepted by Cloudflare"). Other failed
+  probe checks (e.g. IPv6) are only listed in the detail. A missing key, "off" or a half-done setup ("off (no …)")
+  means a Turnstile secret is missing on the app. On a failure, see README-DEV, "Cloudflare Turnstile" (e.g. the
+  site's hostname is not on the widget). "Probe running: not finished" means the probe has not finished: run the
+  script again once.
+- `robots`: `/robots.txt` must disallow everything on staging (`ANKI_CATALOG_NOINDEX`, so search engines stay out of
+  the public staging site) and must not on production.
 - `--ask` asks the AI search one question as the admin, which skips Turnstile and the rate limit; the daily budget
   still applies. It costs a few cents of Claude credits, which the user allows for smoke testing. The answer must
   end with `answer`, `addons`, `done` and show at least one card; the detail gives the number of cards and how many
@@ -180,41 +180,40 @@ if any check fails:
   `ANKI_CATALOG_ADMIN_TOKEN`; an error shows its message (budget spent, catalog unavailable). Report it; don't retry.
   Ask one question per deploy: answers are cached per question for the life of the container, so asking again
   tests nothing. If the deployed commit changed AI search, pick a question that exercises the change instead.
-- The visitor's IP: `/admin/client-ip`, asked as the admin with a fake `X-Forwarded-For` entry (also through the
-  custom domain on production), must return your public address, not the fake one and not an internal one of the
-  proxy. Otherwise every visitor can fake the address and skip the rate limit, or all visitors share one limit: set
-  `ANKI_CATALOG_PROXY_HOPS` or `ANKI_CATALOG_CLIENT_IP_HEADER` from the headers in the detail (README-DEV, "Visitor
-  IP"). On the custom domain a shared limit also passes ("one shared limit on …"): HF's proxy passes no visitor IP
-  there, so production sets `ANKI_CATALOG_CLIENT_IP_HOSTS` to the `hf.space` hostname. A 404 means the deployed version has no such page (before 0.12.0) or the site has no
-  `ANKI_CATALOG_ADMIN_TOKEN`.
+- The visitor's IP: `/admin/client-ip`, asked as the admin with a fake address in `X-Forwarded-For`,
+  `Fly-Client-IP` and `CF-Connecting-IP` (also through the custom domain on production), must return your public
+  address, not the fake one, not an internal one of the proxy and not a shared key. Otherwise every visitor can fake
+  the address and skip the rate limit, or all visitors share one limit: set `ANKI_CATALOG_CLIENT_IP_HEADER` or
+  `ANKI_CATALOG_PROXY_HOPS` from the headers in the detail (README-DEV, "Visitor IP"). On Fly.io the app reads
+  `Fly-Client-IP`, which Fly's proxy sets on every hostname. A 404 means the deployed version has no such page
+  (before 0.12.0) or the site has no `ANKI_CATALOG_ADMIN_TOKEN`.
 - If the deployed commit changed a page, add `--page <path>=<text>` (repeatable) with a text the change shows; it
   must return 200 and contain the text.
 
-If a check fails, report the output and point the user to the host's logs ([On HuggingFace](#on-huggingface)).
+If a check fails, report the output and point the user to the host's logs ([On Fly.io](#on-flyio)).
 
-## On HuggingFace
+## On Fly.io
 
-Both targets are HF Docker Spaces (`hf.py`). The settings (variables and secrets) are set on the Space page.
+Both targets are Fly.io apps (`flyio.py`), configured by `fly/<ENV>.toml`. Secrets are set with `fly secrets set`
+(README-DEV.md → "On Fly.io").
 
 | | Production | Staging |
 |---|---|---|
-| Space | `Ya-Alex/anki-addons-catalog` | `Ya-Alex/anki-addons-catalog-staging` |
-| Git remote | `space` | `space-staging` |
+| App | `anki-addons-catalog` | `anki-addons-catalog-staging` |
+| Config | `fly/production.toml` | `fly/staging.toml` |
 
-- **Deploy:** a git push of `TARGET` to the Space remote's `main` triggers a Docker build. A rollback forces the push
-  only over the commit the script checked (`--force-with-lease`). Git authenticates to huggingface.co with the HF
-  token in its credential helper. On an authentication error (e.g. `could not read Username for
-  'https://huggingface.co'`), stop and tell the user to store a token with write access to the Space (e.g.
-  `hf auth login --add-to-git-credential`).
-- **Stages:** the runtime API reports e.g. `BUILDING`, `RUNNING_BUILDING`, `APP_STARTING` (keep waiting),
-  `RUNNING`, and `BUILD_ERROR`, `RUNTIME_ERROR` or `CONFIG_ERROR` (errors).
-- **Logs:** the **Logs** tab of the Space page, `https://huggingface.co/spaces/<Space>`. Build and container logs
-  need a token to read through the API.
-- **Stale image:** HF's Docker layer cache can reuse the old image: every step of the build log is `CACHED`, even
-  `COPY src`, yet the runtime reports the new sha as `RUNNING` while the old code serves. `check_build.py` reads the
-  build log for a `COPY` step that was `CACHED` although its files changed. `restart.py` runs a factory rebuild.
-- **Private staging:** requests to the staging site send the stored HF token in `X-HF-Authorization`, which the
-  Space proxy reads, so `Authorization` stays for the admin login.
+- **Deploy:** `fly_deploy.py` exports `TARGET` with `git archive`, adds the config as `fly.toml` and runs
+  `fly deploy --remote-only --build-arg GIT_SHA=<TARGET> --image-label <TARGET>` there. The image tag of a machine is
+  therefore the commit it runs. A rollback is a plain deploy of the older commit. The `fly` CLI uses its stored
+  login: on an authentication error (e.g. `You must be authenticated`), stop and tell the user to run
+  `! fly auth login`.
+- **Stages:** the machine state from `fly machines list --json`: `started` with passing checks (running),
+  `created`, `starting`, `replacing` or `updating` (keep waiting), `failed` (error). Staging stops when idle:
+  `stopped` or `suspended` count as running, since the next request starts the machine (the first page can take
+  some seconds).
+- **Logs:** `fly logs --app <App> --no-tail`, or the app's **Monitoring** page on fly.io.
+- **Downtime:** one machine with a volume can't run two versions at once, so a deploy stops the old machine first;
+  the site is down for about half a minute plus the dataset load.
 
 ## Done
 

@@ -4,11 +4,11 @@ Usage: uv run python plan_push.py <rev> <production|staging>
 Run from the repository root after candidates.py (it fetches). Prints the target, what the host was last given and
 runs, and a `push:` line:
 - none: the host already has <rev> and runs it; nothing to deploy.
-- push: deploy <rev> as it is (on HF: it contains the Space remote's main).
+- push: deploy <rev> as it is (it contains what the host has, or the host has nothing yet).
 - rollback: the deploy replaces commits the host has, but they are known here (on production: on main or
-  origin/main; on staging: on any local or origin branch, since staging can run a feature branch). On HF the push is
-  forced. The commits the host would lose follow.
-- foreign: the host has commits that exist nowhere else (e.g. edits made on huggingface.co); never overwrite them.
+  origin/main; on staging: on any local or origin branch, since staging can run a feature branch). The commits the
+  host would lose follow.
+- foreign: the host has commits that exist nowhere else (e.g. a deploy from another clone); never overwrite them.
 For push and rollback, a `command:` line gives the exact command to run.
 """
 import sys

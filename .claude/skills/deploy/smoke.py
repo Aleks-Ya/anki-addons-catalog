@@ -2,8 +2,8 @@
 AI search. It reads the site only, so it works on any host.
 
 Usage: uv run python smoke.py <target-sha> <production|staging> [--page <path>[=<text>]]... [--ask <question>]
-Run from the repository root. Gets the headers the host needs (on HF the stored token for the private staging
-Space) and reads the admin password from `.env` itself, so no secret appears in a command or in the output. Prints
+Run from the repository root. Gets the headers the host needs (none on Fly.io) and reads the admin password from
+`.env` itself, so no secret appears in a command or in the output. Prints
 one "PASS|FAIL <check>: <detail>" line per check and exits 0 when all pass, 1 otherwise.
 --page also checks a page the deployed commit changed: it must return 200 and, with `=<text>`, contain the text.
 A --page path may have a query: the text starts at the "=" after the last parameter's value, e.g.
@@ -12,7 +12,8 @@ The MCP server and Turnstile checks read /admin/status as the admin, not a host'
 in-process. Turnstile must be as the target sets it (`target.py`). On production it is on with the real keys: the
 search page has the real site key, and the status says "on" with the probe checks of siteverify and of the secret
 done and ok. With Cloudflare's test keys, which pass every token, /api/verify must also issue a pass for a dummy
-token. On staging it is off: the search page has no site key, and the status says "off".
+token. With "off", the search page has no site key, and the status says "off".
+robots.txt must disallow everything exactly on a target that is not indexed (staging, ANKI_CATALOG_NOINDEX).
 --ask asks the AI search one question as the admin, which skips Turnstile and the rate limit (the daily budget still
 applies). It costs a few cents of Claude credits.
 """
@@ -34,7 +35,8 @@ from target import Target, get_target
 
 ADDON = 1374772155  # Image Occlusion Enhanced
 TEST_SITE_KEY = "1x00000000000000000000AA"  # Cloudflare's always-pass test site key
-FAKE_IP = "203.0.113.7"  # a documentation address, sent as X-Forwarded-For: the app must not take it
+FAKE_IP = "203.0.113.7"  # a documentation address, sent in every client-IP header: the app must not take it
+FAKE_IP_HEADERS = ("X-Forwarded-For", "Fly-Client-IP", "CF-Connecting-IP")
 TURNSTILE_REQUIRED = ("HTTPS siteverify, default", "secret")  # the probe checks that decide whether Turnstile works
 _SITE_KEY = re.compile(r'data-site-key="([^"]*)"')
 # A path with an optional query whose values hold no "=", then an optional "=<text>".
@@ -62,8 +64,8 @@ def fetch(url: str, headers: dict[str, str], timeout: int = 60, form: dict[str, 
 
 
 def health(status: int, body: str, version: str, sha: str | None = None) -> Check:
-    """Checks /healthz: the version of the deployed commit, and the commit itself when the image knows it (a build
-    with the GIT_SHA build arg; HF builds don't have it)."""
+    """Checks /healthz: the version of the deployed commit and, when `sha` is given, the commit itself, which /deploy
+    passes to the build as GIT_SHA (a local run without `sha` has no commit)."""
     try:
         data = json.loads(body)
     except ValueError:
@@ -72,6 +74,8 @@ def health(status: int, body: str, version: str, sha: str | None = None) -> Chec
         return False, f"HTTP {status}, {data}, expected version {version}"
     commit = data.get("commit")
     if commit is None:
+        if sha is not None:
+            return False, f"version {version}, but no commit: the image was built without the GIT_SHA build arg"
         return True, f"version {version}"
     if sha is not None and commit != sha:
         return False, f"commit {commit}, expected {sha}"
@@ -206,29 +210,36 @@ def answer(events: list[tuple[str, Any]], token_var: str) -> Check:
     return True, f"{cards['count']} cards, {summaries} with a summary"
 
 
-def client_ip(status: int, body: str, shared_ok: bool = False) -> Check:
-    """Checks /admin/client-ip, asked with a fake X-Forwarded-For: the app must take the address the proxy saw, not
-    the visitor's fake one, and not a proxy's internal one (all visitors would share one rate limit). With
-    `shared_ok`, a shared limit also passes: on a hostname whose proxy passes no address (HF's custom domain), the app
-    gives all its visitors one key (ANKI_CATALOG_CLIENT_IP_HOSTS), which a fake address can't change."""
+def client_ip(status: int, body: str) -> Check:
+    """Checks /admin/client-ip, asked with a fake address in every client-IP header: the app must take the address
+    the proxy saw, not the visitor's fake one, and not a proxy's internal one or one shared key (all visitors would
+    share one rate limit)."""
     if status == 404:
         return False, "HTTP 404: no /admin/client-ip (a version before it?) or no ANKI_CATALOG_ADMIN_TOKEN on the host"
     try:
         data = json.loads(body)
         if data.get("shared"):
-            if shared_ok:
-                return True, f"one shared limit on {data.get('host')}: the proxy passes no visitor IP there"
             return False, f"all visitors on {data.get('host')} share one limit: add it to ANKI_CATALOG_CLIENT_IP_HOSTS"
         address = ipaddress.ip_address(data["client_ip"])
     except (ValueError, KeyError, TypeError, AttributeError):
         return False, f"HTTP {status}: {body[:200]}"
     detail = f"{address} ({data.get('source')}), headers {data.get('headers')}"
     if str(address) == FAKE_IP:
-        return False, (f"the visitor's fake address: {detail}; set ANKI_CATALOG_PROXY_HOPS or _CLIENT_IP_HEADER, or "
-                       "ANKI_CATALOG_CLIENT_IP_HOSTS when the proxy passes no address on this hostname")
+        return False, f"the visitor's fake address: {detail}; set ANKI_CATALOG_CLIENT_IP_HEADER or _PROXY_HOPS"
     if not address.is_global:
         return False, f"not a public address: {detail}; set ANKI_CATALOG_PROXY_HOPS or _CLIENT_IP_HEADER"
     return True, detail
+
+
+def robots(status: int, body: str, indexed: bool) -> Check:
+    """Checks robots.txt: it disallows everything exactly when the site must not be indexed."""
+    if status != 200:
+        return False, f"HTTP {status}"
+    closed = "Disallow: /" in body.splitlines()
+    if closed == indexed:
+        return False, "disallows everything: ANKI_CATALOG_NOINDEX is on" if indexed else \
+            "allows indexing: set ANKI_CATALOG_NOINDEX=true"
+    return True, "indexing allowed" if indexed else "disallows everything"
 
 
 def env_value(text: str, name: str) -> str | None:
@@ -239,69 +250,70 @@ def env_value(text: str, name: str) -> str | None:
     return None
 
 
-def checks(sha: str, space: Target, pages: list[str], question: str | None) -> list[tuple[str, Check]]:
-    headers = space.host.headers()  # Authorization stays free for the admin login
+def checks(sha: str, target: Target, pages: list[str], question: str | None) -> list[tuple[str, Check]]:
+    headers = target.host.headers()  # Authorization stays free for the admin login
 
     def get(path: str, timeout: int = 60) -> tuple[int, str]:
-        return fetch(space.site + path, headers, timeout)
+        return fetch(target.site + path, headers, timeout)
 
     version = version_at(sha)
     results = [("healthz", health(*get("/healthz"), version, sha))]
-    if space.domain:
-        results.append(("domain healthz", health(*fetch(space.domain + "/healthz", {}), version, sha)))
+    if target.domain:
+        results.append(("domain healthz", health(*fetch(target.domain + "/healthz", {}), version, sha)))
     search = get("/search?q=image+occlusion")
     results += [
         ("home", contains(*get("/"), "Highest rated", "'Highest rated'")),
         ("search", contains(*search, 'class="card"', "cards")),
-        ("Turnstile site key", site_key(*search, space.turnstile)),
+        ("Turnstile site key", site_key(*search, target.turnstile)),
         ("addon page", ok_status(*get(f"/addon/{ADDON}"))),
         ("top page", ok_status(*get("/top/rating"))),
+        ("robots", robots(*get("/robots.txt"), target.indexed)),
     ]
     mcp = locked_version(git("show", f"{sha}:uv.lock"))
     results.append((f"about: anki-addons-mcp {mcp}", about(*get("/about"), mcp)))
-    login = admin_login(space)
+    login = admin_login(target)
     if login:
-        data, problem = status_json(*fetch(space.site + "/admin/status", headers | login))
+        data, problem = status_json(*fetch(target.site + "/admin/status", headers | login))
         if data is None:
             results += [("MCP server", (False, problem)), ("Turnstile", (False, problem))]
         else:
-            results += [("MCP server", mcp_status(data)), ("Turnstile", turnstile_status(data, space.turnstile))]
+            results += [("MCP server", mcp_status(data)), ("Turnstile", turnstile_status(data, target.turnstile))]
     else:
-        results.append(("status", (False, f"no {space.admin_token_var} in .env")))
-    for name, base, shared_ok in (("client IP", space.site, False), ("domain client IP", space.domain, True)):
+        results.append(("status", (False, f"no {target.admin_token_var} in .env")))
+    for name, base in (("client IP", target.site), ("domain client IP", target.domain)):
         if base and login:
-            fake = {"X-Forwarded-For": FAKE_IP}
-            results.append((name, client_ip(*fetch(base + "/admin/client-ip", headers | login | fake), shared_ok)))
+            fake = dict.fromkeys(FAKE_IP_HEADERS, FAKE_IP)
+            results.append((name, client_ip(*fetch(base + "/admin/client-ip", headers | login | fake))))
         elif base:
-            results.append((name, (False, f"no {space.admin_token_var} in .env")))
-    if space.turnstile == "test":
-        results.append(("Turnstile pass", verify_pass(*fetch(space.site + "/api/verify", headers,
+            results.append((name, (False, f"no {target.admin_token_var} in .env")))
+    if target.turnstile == "test":
+        results.append(("Turnstile pass", verify_pass(*fetch(target.site + "/api/verify", headers,
                                                              form={"token": "XXXX.DUMMY.TOKEN.XXXX"}))))
     for spec in pages:
         path, text = page_spec(spec)
         results.append((f"page {path}", contains(*get(path), text, repr(text)) if text else ok_status(*get(path))))
     if question:
-        results.append((f"ask {question!r}", ask(space, headers, question)))
+        results.append((f"ask {question!r}", ask(target, headers, question)))
     return results
 
 
-def admin_login(space: Target) -> dict[str, str]:
+def admin_login(target: Target) -> dict[str, str]:
     """The admin's Basic auth header, with the password from `.env`; empty when it is not there."""
     with open(".env") as f:
-        password = env_value(f.read(), space.admin_token_var)
+        password = env_value(f.read(), target.admin_token_var)
     if not password:
         return {}
     return {"Authorization": "Basic " + base64.b64encode(f"admin:{password}".encode()).decode()}
 
 
-def ask(space: Target, headers: dict[str, str], question: str) -> Check:
-    login = admin_login(space)
+def ask(target: Target, headers: dict[str, str], question: str) -> Check:
+    login = admin_login(target)
     if not login:
-        return False, f"no {space.admin_token_var} in .env"
-    status, body = fetch(f"{space.site}/api/ask?q={urllib.parse.quote_plus(question)}", headers | login, timeout=180)
+        return False, f"no {target.admin_token_var} in .env"
+    status, body = fetch(f"{target.site}/api/ask?q={urllib.parse.quote_plus(question)}", headers | login, timeout=180)
     if status != 200:
         return False, f"HTTP {status}: {body[:200]}"
-    return answer(parse_sse(body), space.admin_token_var)
+    return answer(parse_sse(body), target.admin_token_var)
 
 
 def main() -> int:

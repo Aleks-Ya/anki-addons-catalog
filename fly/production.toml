@@ -1,0 +1,42 @@
+# The production site on Fly.io. Deploy only with /deploy (it builds an exported commit with this config); there is
+# no fly.toml in the repository root, so a plain `fly deploy` stops. Secrets: README-DEV.md → "On Fly.io".
+app = "anki-addons-catalog"
+primary_region = "iad"
+swap_size_mb = 512  # a safety net for spikes; a dataset reload peaks at about 490 MB of the 1 GB
+kill_signal = "SIGTERM"  # the app saves the usage counters on SIGTERM
+kill_timeout = 10
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  ANKI_CATALOG_USAGE_DB = "/data/usage.sqlite3"
+  ANKI_CATALOG_CLIENT_IP_HEADER = "fly-client-ip"
+  ANKI_CATALOG_PUBLIC_URL = "https://www.anki-addons-catalog.com"
+
+[http_service]
+  internal_port = 7860
+  force_https = true
+  auto_stop_machines = "off"  # one instance, always on: the rate limiter and the answer cache live in memory
+  auto_start_machines = true
+  min_machines_running = 1
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+    method = "GET"
+    path = "/healthz"
+
+[mounts]
+  source = "data"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

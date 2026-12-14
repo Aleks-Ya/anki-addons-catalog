@@ -1,11 +1,9 @@
 """Check that the host really built <target>, not a stale image from a cache.
 
 Usage: uv run python check_build.py <target-sha> <previous-sha> <production|staging>
-<previous> is the commit the host ran before the deploy. On HF, the script reads the build log (`hf spaces logs
---build`, the stored HF token) and fails when the build is not for <target>, or when a COPY step of the Dockerfile was
-CACHED although the files it copies changed between <previous> and <target>: HF has reused the old image that way
-while reporting the new sha as running. Exits 0 when the build is fresh, 1 when it is stale or for another commit, 2
-when the check can't run.
+<previous> is the commit the host ran before the deploy. On Fly.io, the script checks that the machines run the
+image labelled with <target>: /deploy builds an export of the commit, so a cache can't mix in another one. Exits 0
+when the build is fresh, 1 when it is stale or for another commit, 2 when the check can't run.
 """
 import sys
 

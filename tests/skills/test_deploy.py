@@ -1,38 +1,80 @@
 import json
+from typing import Any
 
-import hf
+import fly_deploy
+import flyio
+import history
 import preconditions
 import pytest
 import smoke
 import wait_running
-from host import Host, Status
+from host import Host, State, Status
 from target import TARGETS, get_target
 
 TARGET = "a" * 40
 PREVIOUS = "b" * 40
 
 
-def build_log(sha: str, *steps: str) -> list[str]:
-    return ["===== Build Queued at 2026-11-08 09:00:00 / Commit SHA: old1234 =====", "--> COPY src /app/src",
-            "DONE 0.1s", f"===== Build Queued at 2026-11-08 10:00:00 / Commit SHA: {sha[:7]} =====", *steps]
+def machine(state: str = "started", tag: str = TARGET, image: str | None = None,
+            checks: list[str] | None = None) -> dict[str, Any]:
+    """A machine as `fly machines list --json` prints it (the Machines API object), with what flyio.py reads."""
+    return {"id": "1857156b526dd8", "state": state,
+            "config": {"image": image or f"registry.fly.io/anki-addons-catalog:{tag}"},
+            "image_ref": {"registry": "registry.fly.io", "repository": "anki-addons-catalog", "tag": tag},
+            "checks": [{"name": f"check{i}", "status": c} for i, c in enumerate(checks or ["passing"])]}
 
 
-def test_check_build_fresh(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hf, "changed", lambda previous, target, paths: True)
-    assert hf.check_build_log(build_log(TARGET, "--> COPY src /app/src", "DONE 0.2s"), TARGET, PREVIOUS) == []
+@pytest.mark.parametrize(("state", "checks", "expected"), [
+    ("started", ["passing"], "running"), ("started", ["critical"], "starting"), ("started", [], "running"),
+    ("stopped", ["critical"], "running"), ("suspended", [], "running"),  # auto-start wakes a sleeping machine
+    ("created", [], "starting"), ("replacing", [], "starting"), ("updating", [], "starting"),
+    ("failed", [], "error"), ("destroyed", [], "error"),
+])
+def test_fly_machine_state(state: str, checks: list[str], expected: State) -> None:
+    m = machine(state)
+    m["checks"] = [{"status": c} for c in checks]
+    assert flyio.machine_state(m) == expected
 
 
-def test_check_build_cached_copy_of_changed_files(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hf, "changed", lambda previous, target, paths: paths == ["src"])
-    lines = build_log(TARGET, "--> COPY pyproject.toml uv.lock /app/", "CACHED", "--> COPY src /app/src", "CACHED",
-                      "--> COPY --from=uv /uv /bin/uv", "CACHED")
-    assert hf.check_build_log(lines, TARGET, PREVIOUS) == [
-        "'COPY src /app/src' was CACHED although src changed since bbbbbbb"]
+def test_fly_status() -> None:
+    assert flyio.status_of([machine()]) == Status("started", TARGET, "running")
+    assert flyio.status_of([machine("started", checks=["critical"])]) == Status("started", TARGET, "starting")
+    assert flyio.status_of([machine("failed")]).state == "error"
+    assert flyio.status_of([machine(tag="deployment-01JABC")]).sha is None  # not deployed by /deploy
+    assert flyio.status_of([machine(tag=TARGET), machine(tag=PREVIOUS)]).sha is None  # mid-update
+    assert flyio.status_of([]) == Status("no machines", None, "starting")
 
 
-def test_check_build_other_commit() -> None:
-    assert hf.check_build_log(build_log("c" * 40), TARGET, PREVIOUS) == ["the latest build is for ccccccc, not aaaaaaa"]
-    assert hf.check_build_log([], TARGET, PREVIOUS) == ["no build found in the log"]
+def test_fly_deployed() -> None:
+    assert flyio.deployed_of([machine()]) == TARGET
+    assert flyio.deployed_of([machine(image=f"registry.fly.io/app@sha256:{'c' * 64}")]) is None
+    assert flyio.deployed_of([]) is None
+    assert flyio.image_sha(f"registry.fly.io/anki-addons-catalog:{PREVIOUS}") == PREVIOUS
+
+
+def test_fly_check_build(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = flyio.FlyApp("anki-addons-catalog-staging", "staging")
+    monkeypatch.setattr(flyio.FlyApp, "machines", lambda self: [machine(tag=TARGET)])
+    assert app.check_build(TARGET, PREVIOUS) == (0, ["The machines run the image built from aaaaaaa"])
+    assert app.check_build(PREVIOUS, TARGET)[0] == 1
+
+
+def test_fly_deploy_command() -> None:
+    app = flyio.FlyApp("anki-addons-catalog-staging", "staging")
+    assert app.config.as_posix() == "fly/staging.toml"
+    assert flyio.deploy_command(TARGET, "staging") == f"uv run python .claude/skills/deploy/fly_deploy.py {TARGET} staging"
+    assert fly_deploy.command(app, TARGET, no_cache=False) == [
+        "fly", "deploy", "--app", "anki-addons-catalog-staging", "--config", "fly.toml", "--remote-only",
+        "--build-arg", f"GIT_SHA={TARGET}", "--image-label", TARGET]
+    assert fly_deploy.command(app, TARGET, no_cache=True)[-1] == "--no-cache"
+
+
+def test_fly_configs_exist() -> None:
+    for target in TARGETS.values():
+        assert isinstance(target.host, flyio.FlyApp)
+        config = target.host.config.read_text()
+        assert f'app = "{target.host.app}"' in config
+        assert ('ANKI_CATALOG_NOINDEX = "true"' in config) != target.indexed
 
 
 def test_preconditions_committed() -> None:
@@ -54,59 +96,44 @@ def test_get_target() -> None:
         get_target("prod")
 
 
-def test_hf_space_headers(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(hf, "token", lambda: "hf_x")
-    assert hf.HfSpace("space-staging", "o/s", private=True).headers() == {"X-HF-Authorization": "Bearer hf_x"}
-    assert hf.HfSpace("space", "o/p", private=False).headers() == {}
-
-
-@pytest.mark.parametrize(("stage", "state"), [("RUNNING", "running"), ("BUILDING", "starting"),
-                                              ("RUNNING_BUILDING", "starting"), ("APP_STARTING", "starting"),
-                                              ("BUILD_ERROR", "error"), ("RUNTIME_ERROR", "error")])
-def test_hf_state(stage: str, state: str) -> None:
-    assert hf.state(stage) == state
-
-
-@pytest.mark.parametrize(("remote", "stage", "running", "fast_forward", "known", "mode"), [
-    (TARGET, "RUNNING", TARGET, True, False, "none"),
-    (TARGET, "BUILDING", PREVIOUS, True, False, "push"),  # pushed before, but not running yet
-    (None, "NO_APP_FILE", None, False, False, "push"),  # an empty Space
-    (PREVIOUS, "RUNNING", PREVIOUS, True, False, "push"),
-    (PREVIOUS, "RUNNING", PREVIOUS, False, True, "rollback"),
-    (PREVIOUS, "RUNNING", PREVIOUS, False, False, "foreign"),
+@pytest.mark.parametrize(("deployed", "running", "running_sha", "fast_forward", "known", "mode"), [
+    (TARGET, True, TARGET, True, False, "none"),
+    (TARGET, False, PREVIOUS, True, False, "push"),  # deployed before, but not running yet
+    (None, False, None, False, False, "push"),  # an app without machines
+    (PREVIOUS, True, PREVIOUS, True, False, "push"),
+    (PREVIOUS, True, PREVIOUS, False, True, "rollback"),
+    (PREVIOUS, True, PREVIOUS, False, False, "foreign"),
 ])
-def test_plan_push_decide(remote: str | None, stage: str, running: str | None, fast_forward: bool, known: bool,
-                          mode: str) -> None:
-    assert hf.decide(TARGET, remote, stage, running, fast_forward, known) == mode
+def test_plan_push_decide(deployed: str | None, running: bool, running_sha: str | None, fast_forward: bool,
+                          known: bool, mode: str) -> None:
+    assert history.decide(TARGET, deployed, running, running_sha, fast_forward, known) == mode
 
 
-def test_plan_push_command() -> None:
-    assert hf.command("push", TARGET, PREVIOUS, "space-staging") == f"git push space-staging {TARGET}:refs/heads/main"
-    assert hf.command("rollback", TARGET, PREVIOUS, "space-staging") == (
-        f"git push --force-with-lease=refs/heads/main:{PREVIOUS} space-staging {TARGET}:refs/heads/main")
+def test_known_unknown_commit() -> None:
+    assert not history.known("f" * 40, any_branch=True)
+    assert not history.known("f" * 40, any_branch=False)
 
 
 class FakeHost:
     """A host that reports the given statuses in turn."""
     def __init__(self, *statuses: tuple[str, str | None]) -> None:
-        self.statuses = [Status(stage, sha, hf.state(stage)) for stage, sha in statuses]
+        self.statuses = [Status(stage, sha, flyio.machine_state({"state": stage})) for stage, sha in statuses]
 
     def status(self) -> Status:
         return self.statuses.pop(0)
 
 
-@pytest.mark.parametrize(("statuses", "restarted", "code"), [
-    ([("RUNNING", PREVIOUS), ("BUILDING", PREVIOUS), ("RUNNING", TARGET)], False, 0),
-    ([("RUNNING", TARGET), ("APP_STARTING", TARGET), ("RUNNING", TARGET)], True, 0),  # the old container first
-    ([("BUILDING", PREVIOUS), ("BUILD_ERROR", TARGET)], False, 1),
-    ([("RUNNING", PREVIOUS)] * 3, False, 2),
+@pytest.mark.parametrize(("statuses", "code"), [
+    ([("started", PREVIOUS), ("replacing", PREVIOUS), ("started", TARGET)], 0),
+    ([("stopped", TARGET)], 0),  # staging asleep: the next request starts it
+    ([("updating", PREVIOUS), ("failed", TARGET)], 1),
+    ([("started", PREVIOUS)] * 3, 2),
 ])
-def test_wait_running(monkeypatch: pytest.MonkeyPatch, statuses: list[tuple[str, str | None]], restarted: bool,
-                      code: int) -> None:
+def test_wait_running(monkeypatch: pytest.MonkeyPatch, statuses: list[tuple[str, str | None]], code: int) -> None:
     host = FakeHost(*statuses)
     monkeypatch.setattr(wait_running, "ATTEMPTS", len(statuses))
     monkeypatch.setattr(wait_running.time, "sleep", lambda seconds: None)
-    assert wait_running.main(TARGET, host, restarted) == code  # type: ignore[arg-type]
+    assert wait_running.main(TARGET, host) == code  # type: ignore[arg-type]
     assert host.statuses == []
 
 
@@ -118,7 +145,8 @@ def test_health() -> None:
     assert smoke.health(200, with_commit, "0.7.0", "abc1234def") == (True, "version 0.7.0, commit abc1234")
     assert smoke.health(200, with_commit, "0.7.0", "fff") == (False, "commit abc1234def, expected fff")
     assert smoke.health(200, with_commit, "0.7.0")[0]  # local_check: no expected commit
-    assert smoke.health(200, '{"status": "ok", "version": "0.7.0"}', "0.7.0", "abc") == (True, "version 0.7.0")
+    assert smoke.health(200, '{"status": "ok", "version": "0.7.0"}', "0.7.0", "abc") == (
+        False, "version 0.7.0, but no commit: the image was built without the GIT_SHA build arg")
 
 
 def test_contains_and_status() -> None:
@@ -211,7 +239,7 @@ def test_turnstile_status_off() -> None:
 
 
 def test_get_target_turnstile() -> None:
-    assert get_target("production").turnstile == "real" and get_target("staging").turnstile == "off"
+    assert get_target("production").turnstile == "real" and get_target("staging").turnstile == "real"
 
 
 def test_verify_pass() -> None:
@@ -265,8 +293,14 @@ def test_client_ip() -> None:
 
 def test_client_ip_shared() -> None:
     body = json.dumps({"client_ip": "shared:www.example.com", "host": "www.example.com", "shared": True})
-    assert smoke.client_ip(200, body, shared_ok=True) == (
-        True, "one shared limit on www.example.com: the proxy passes no visitor IP there")
     assert "ANKI_CATALOG_CLIENT_IP_HOSTS" in smoke.client_ip(200, body)[1] and not smoke.client_ip(200, body)[0]
-    fake = json.dumps({"client_ip": smoke.FAKE_IP, "shared": False})
-    assert not smoke.client_ip(200, fake, shared_ok=True)[0]  # the fake address never passes
+
+
+def test_robots() -> None:
+    open_ = "User-agent: *\nDisallow: /api/\nSitemap: https://example.org/sitemap.xml\n"
+    closed = "User-agent: *\nDisallow: /\n"
+    assert smoke.robots(200, open_, indexed=True) == (True, "indexing allowed")
+    assert smoke.robots(200, closed, indexed=False) == (True, "disallows everything")
+    assert not smoke.robots(200, closed, indexed=True)[0]
+    assert "ANKI_CATALOG_NOINDEX=true" in smoke.robots(200, open_, indexed=False)[1]
+    assert not smoke.robots(404, "", indexed=True)[0]

@@ -1,5 +1,5 @@
 """What /deploy needs from the platform that hosts the site: the interface between the host-neutral scripts and one
-module per host (`hf.py` for HuggingFace Spaces). A new host needs a module with a class that has these methods, and
+module per host (`flyio.py` for Fly.io). A new host needs a module with a class that has these methods, and
 its targets in `target.py`."""
 from dataclasses import dataclass, field
 from typing import Literal, Protocol, runtime_checkable
@@ -64,5 +64,5 @@ class Host(Protocol):
         ...
 
     def restart(self) -> None:
-        """Rebuild and restart the current commit without any cache."""
+        """Rebuild and restart the current commit without any cache; return when the host runs the rebuilt image."""
         ...

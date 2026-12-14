@@ -1,0 +1,44 @@
+# The staging site on Fly.io: the same machine as production, but it stops when nobody uses it, is hidden from
+# search engines and has a small AI budget. Deploy only with /deploy staging. Secrets: README-DEV.md → "On Fly.io".
+app = "anki-addons-catalog-staging"
+primary_region = "iad"
+swap_size_mb = 512
+kill_signal = "SIGTERM"  # the app saves the usage counters on SIGTERM
+kill_timeout = 10
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  ANKI_CATALOG_USAGE_DB = "/data/usage.sqlite3"
+  ANKI_CATALOG_CLIENT_IP_HEADER = "fly-client-ip"
+  ANKI_CATALOG_PUBLIC_URL = "https://anki-addons-catalog-staging.fly.dev"
+  ANKI_CATALOG_NOINDEX = "true"
+  ANKI_CATALOG_DAILY_BUDGET_USD = "1"
+
+[http_service]
+  internal_port = 7860
+  force_https = true
+  auto_stop_machines = "stop"  # stopped, it costs only its disk; the next request starts it
+  auto_start_machines = true
+  min_machines_running = 0
+
+  [http_service.concurrency]
+    type = "requests"
+    soft_limit = 200
+    hard_limit = 250
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "30s"
+    method = "GET"
+    path = "/healthz"
+
+[mounts]
+  source = "data"
+  destination = "/data"
+
+[[vm]]
+  size = "shared-cpu-1x"
+  memory = "1gb"

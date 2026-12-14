@@ -1,5 +1,5 @@
-"""Rebuild and restart the commit the host runs, without any cache (on HF: a factory rebuild). The site is down for
-about a minute. Then wait with `wait_running.py --restarted`.
+"""Rebuild and restart the commit the host runs, without any cache (on Fly.io: a deploy with --no-cache). It returns
+when the host runs the rebuilt image; the site is down for about a minute. Then check it with `wait_running.py`.
 
 Usage: uv run python restart.py <production|staging>
 """
