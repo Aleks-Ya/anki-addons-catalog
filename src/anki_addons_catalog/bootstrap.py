@@ -127,7 +127,9 @@ def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmP
                      daily_budget_usd=settings.daily_budget_usd,
                      monthly_budget_usd=settings.monthly_budget_usd, usage_save_seconds=settings.usage_save_seconds,
                      client_ip=client_ip, commit=settings.commit, mcp_server=mcp_server, model=settings.model,
-                     usage_storage=usage_storage(usage))
+                     usage_storage=usage_storage(usage), noindex=settings.noindex)
+    if settings.noindex:
+        log.info("Search engines: kept out (noindex)")
 
     async def close() -> None:
         try:

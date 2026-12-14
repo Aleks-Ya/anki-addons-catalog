@@ -74,7 +74,7 @@ MAX_RELATED = 10  # linked copies or addons of the same repo on an addon page
 SUGGESTIONS = 10
 ANKIWEB_LINK = re.compile(r"/shared/info/(\d+)")
 PROXY_HEADERS = ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip", "true-client-ip",
-                 "x-forwarded-proto")  # shown on /admin/client-ip
+                 "fly-client-ip", "x-forwarded-proto")  # shown on /admin/client-ip
 
 
 @dataclass
@@ -98,6 +98,7 @@ class WebContext:
     model: str | None = None
     usage_storage: str = ""
     catalog_unavailable: int = 0  # the "Catalog unavailable" pages since the start, for /admin/status
+    noindex: bool = False  # keep search engines out of the whole site (staging)
 
 
 def _static_hashes() -> dict[str, str]:
@@ -189,6 +190,13 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
     app = FastAPI(title="Anki Addons Catalog", version=__version__, lifespan=lifespan, docs_url=None,
                   redoc_url=None, openapi_url=None)
     app.mount("/static", StaticFiles(directory=HERE / "static"), name="static")
+
+    if ctx.noindex:
+        @app.middleware("http")
+        async def noindex(request: Request, call_next: Any) -> Response:
+            response: Response = await call_next(request)
+            response.headers["X-Robots-Tag"] = "noindex, nofollow"
+            return response
 
     async def dataset_date() -> str | None:
         try:
@@ -564,6 +572,8 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
     @app.get("/robots.txt", response_class=PlainTextResponse)
     async def robots() -> str:
+        if ctx.noindex:
+            return "User-agent: *\nDisallow: /\n"
         return f"User-agent: *\nDisallow: /api/\nDisallow: /admin/\nDisallow: /search\nDisallow: /find\nDisallow: /addon/*/alternatives\nSitemap: {ctx.public_url}/sitemap.xml\n"
 
     @app.get("/sitemap.xml")

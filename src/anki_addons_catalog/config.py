@@ -32,6 +32,7 @@ class Settings(BaseSettings):
     port: int = Field(default=8000, validation_alias=AliasChoices("ANKI_CATALOG_PORT", "PORT"))
     commit: str | None = None  # the git commit of the image, from the Docker build arg GIT_SHA
     public_url: str = "https://www.anki-addons-catalog.com"
+    noindex: bool = False  # keep search engines out (staging): robots.txt disallows everything, X-Robots-Tag on all
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     client_ip_header: str = "x-forwarded-for"  # the visitor's address, e.g. cf-connecting-ip; empty: the TCP peer
     proxy_hops: int = Field(default=1, ge=1)  # proxies that add an X-Forwarded-For entry; the N-th from the right

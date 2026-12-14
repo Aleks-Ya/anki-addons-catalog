@@ -582,6 +582,14 @@ def test_sitemap_and_robots(make_client: Any) -> None:
     assert "Sitemap: https://example.org/sitemap.xml" in robots
     assert "Disallow: /admin/" in robots and "Disallow: /addon/*/alternatives" in robots
     assert "Disallow: /find" in robots
+    assert "X-Robots-Tag" not in client.get("/").headers
+
+
+def test_noindex(make_client: Any) -> None:
+    client = make_client(noindex=True)
+    assert client.get("/robots.txt").text == "User-agent: *\nDisallow: /\n"
+    for path in ("/", f"/addon/{KANJI}", "/healthz"):
+        assert client.get(path).headers["X-Robots-Tag"] == "noindex, nofollow"
 
 
 def test_healthz(make_client: Any) -> None:
