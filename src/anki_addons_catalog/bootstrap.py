@@ -1,5 +1,4 @@
 import logging
-from urllib.parse import urlsplit
 
 import anthropic
 from anki_addons_mcp.bootstrap import create_app as create_mcp_app
@@ -24,22 +23,9 @@ def _secret(value: object) -> str | None:
     return value.get_secret_value() if value is not None else None  # type: ignore[attr-defined]
 
 
-def mcp_auth_headers(url: str, hf_token: str | None) -> dict[str, str]:
-    """The HF token header for the MCP endpoint. The HF Space proxy reads (and strips) `X-HF-Authorization`, as the
-    Gradio client sends it; a plain `Authorization` header goes to the app, and the proxy counts the request as
-    anonymous (rate-limited per shared IP). Other hosts (a local MCP server) get `Authorization`."""
-    if not hf_token:
-        return {}
-    host = urlsplit(url).hostname or ""
-    header = "X-HF-Authorization" if host.endswith(".hf.space") else "Authorization"
-    return {header: f"Bearer {hf_token}"}
-
-
 def create_mcp_server(settings: Settings) -> MCPServer:
-    """The MCP server in-process, over the HF dataset (more settings in `ANKI_MCP_*` variables). The default: when
-    the catalog ran on an HF Space, the HF proxy answered its requests to the MCP Space with HTTP 429 in bursts (it
-    limited the outgoing IP shared with other Spaces, and `HF_TOKEN` did not lift that limit). In-process, no host's
-    outgoing IP matters."""
+    """The MCP server in-process (the default), over the dataset; more settings in `ANKI_MCP_*` variables.
+    `HF_TOKEN` makes its dataset downloads count against the account's rate limit."""
     token = _secret(settings.hf_token)
     server: MCPServer
     server, _ = create_mcp_app(McpSettings(log_level=settings.log_level, **({"hf_token": token} if token else {})))
@@ -79,10 +65,8 @@ def create_app(settings: Settings, catalog: CatalogPort | None = None, llm: LlmP
     mcp = None
     mcp_server = "given"  # a catalog passed in, by tests
     if catalog is None and settings.mcp_url:
-        headers = mcp_auth_headers(settings.mcp_url, _secret(settings.hf_token))
-        log.info("MCP server: %s, %s", settings.mcp_url,
-                 f"authenticated with HF_TOKEN ({next(iter(headers))})" if headers else "anonymous")
-        mcp = McpCatalog(settings.mcp_url, settings.mcp_timeout_seconds, headers=headers)
+        log.info("MCP server: %s", settings.mcp_url)
+        mcp = McpCatalog(settings.mcp_url, settings.mcp_timeout_seconds)
         mcp_server = settings.mcp_url
     elif catalog is None:
         log.info("MCP server: in-process")

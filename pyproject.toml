@@ -28,7 +28,7 @@ dependencies = [
 [project.urls]
 Homepage = "https://www.anki-addons-catalog.com"
 Repository = "https://github.com/Aleks-Ya/anki-addons-catalog"
-"MCP server" = "https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp"
+"MCP server" = "https://github.com/Aleks-Ya/anki-addons-mcp"
 Dataset = "https://huggingface.co/datasets/Ya-Alex/anki-addons"
 
 [project.scripts]

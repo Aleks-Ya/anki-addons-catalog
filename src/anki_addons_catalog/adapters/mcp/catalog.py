@@ -15,7 +15,7 @@ from anki_addons_catalog.domain.models import ToolResult, ToolSpec
 
 log = logging.getLogger(__name__)
 
-RATE_LIMIT_HEADERS = ("RateLimit", "RateLimit-Policy", "Retry-After")  # HF's 429s name the bucket, quota and reset
+RATE_LIMIT_HEADERS = ("RateLimit", "RateLimit-Policy", "Retry-After")  # a rate-limited server's 429 names the quota and reset
 
 
 def _describe(error: BaseException) -> str:
@@ -77,9 +77,7 @@ class _Session:
 class McpCatalog:
     """CatalogPort over one long-lived MCP client session, reconnected when a call fails.
 
-    `server` is the MCP endpoint URL, or an in-process MCPServer. `headers` go with every HTTP request
-    (the HF token, see `bootstrap.mcp_auth_headers`: the HF proxy rate-limits anonymous requests to a Space per
-    shared IP and answers HTTP 429).
+    `server` is the MCP endpoint URL, or an in-process MCPServer. `headers` go with every HTTP request.
     """
 
     def __init__(self, server: str | MCPServer, timeout_seconds: float = 120.0,
@@ -160,7 +158,7 @@ class McpCatalog:
             return f" (probe: {_describe(e)})"
 
     async def ping(self) -> bool:
-        """Wakes up the MCP Space through its /healthz endpoint (cheaper than an MCP request)."""
+        """Wakes up a remote MCP server through its /healthz endpoint (cheaper than an MCP request)."""
         if not isinstance(self._server, str):
             return True
         url = self._server.rsplit("/", 1)[0] + "/healthz"

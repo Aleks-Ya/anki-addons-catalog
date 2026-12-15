@@ -107,7 +107,7 @@ it runs on Fly.io (see [On Fly.io](#on-flyio)).
 ### What the host must provide
 
 - **Image:** `docker build --build-arg GIT_SHA=$(git rev-parse HEAD) .`, so that `/healthz` shows the commit. A host
-  can also build the image itself from the repository, but then it may not pass the commit (HF didn't).
+  can also build the image itself from the repository, but then it may not pass the commit.
 - **Port:** the app listens on `PORT` (7860 in the image), so a host that sets `PORT` needs no other setting.
 - **One instance, always on:** the rate limiter, the answer cache, the spend-limit pause and, without
   `ANKI_CATALOG_SESSION_SECRET`, the key of the Turnstile passes live in memory. Two instances would double the
@@ -289,18 +289,13 @@ the new release changed, proposes how the app should use it and changes the app 
 `HF_TOKEN` (a fine-grained read token, https://huggingface.co/settings/tokens) makes the dataset downloads count
 against your account's rate limit instead of the shared IP's.
 
-The catalog does not call the [MCP Space](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp) by default: when
-the catalog ran on an HF Space, the HF proxy answered its requests to the MCP Space with HTTP 429 (HF's HTML error
-page, without `RateLimit` headers), for hours and then in bursts, and the site showed "Catalog temporarily
-unavailable". It depended on the catalog Space's outgoing IP, which other Spaces share, not on the catalog's own
-traffic or its token: the same calls from another Space or an HF Job got through, hundreds per second. Running the
-MCP server in-process avoids that on any host.
+In-process, the catalog has no network hop and no other service between it and the data: a remote server's outage,
+rate limit or sleep cannot make the site show "Catalog temporarily unavailable".
 
-`ANKI_CATALOG_MCP_URL` (`--mcp-url`) switches to a remote MCP server, such as a local one for development or the MCP
-Space (`https://ya-alex-anki-addons-mcp.hf.space/mcp`). The startup log then says "MCP server: <url>, …". The
-catalog sends `HF_TOKEN` with every request: to a `*.hf.space` URL in the `X-HF-Authorization` header, which the
-Space proxy reads and strips (as the Gradio client does), to other hosts in `Authorization`. It also pings the
-server's `/healthz` every `ANKI_CATALOG_MCP_KEEPALIVE_SECONDS` so that its Space does not go to sleep.
+`ANKI_CATALOG_MCP_URL` (`--mcp-url`) switches to a remote MCP server, such as a local one for development or the
+hosted server (`https://mcp.anki-addons-catalog.com/mcp`, on Fly.io; it stops when idle). The startup log then says
+"MCP server: <url>". The catalog pings the server's `/healthz` every `ANKI_CATALOG_MCP_KEEPALIVE_SECONDS` so that it
+does not go to sleep.
 
 ### On Fly.io
 

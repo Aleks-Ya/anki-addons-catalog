@@ -66,7 +66,7 @@ async def test_ping_sends_headers(monkeypatch: pytest.MonkeyPatch) -> None:
         return httpx.Response(200)
 
     monkeypatch.setattr(httpx, "AsyncClient", lambda **kw: real_client(transport=httpx.MockTransport(handler), **kw))
-    catalog = McpCatalog("https://mcp.example/mcp", headers={"Authorization": "Bearer hf_test"})
+    catalog = McpCatalog("https://mcp.example/mcp", headers={"Authorization": "Bearer test"})
     assert await catalog.ping()
     assert str(seen[0].url) == "https://mcp.example/healthz"
-    assert seen[0].headers["Authorization"] == "Bearer hf_test"
+    assert seen[0].headers["Authorization"] == "Bearer test"

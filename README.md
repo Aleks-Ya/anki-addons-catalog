@@ -3,15 +3,14 @@
 A web catalog of [Anki](https://apps.ankiweb.net) addons with AI-powered search: https://www.anki-addons-catalog.com
 
 Ask in plain words ("image occlusion that works on Anki 25.02"). Claude searches the catalog through the
-[Anki Addons MCP server](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp), checks compatibility and maintenance,
+[Anki Addons MCP server](https://github.com/Aleks-Ya/anki-addons-mcp), checks compatibility and maintenance,
 and recommends the best fits. Plain catalog pages (addon details, top lists, author pages, statistics, changes
 this month) work without AI.
 
 ## Links
 - Website: https://www.anki-addons-catalog.com
 - Hosted on [Fly.io](https://fly.io): the app `anki-addons-catalog`
-- [Anki Addons MCP server](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp)
-  ([sources](https://github.com/Aleks-Ya/anki-addons-mcp)), the data access layer
+- [Anki Addons MCP server](https://github.com/Aleks-Ya/anki-addons-mcp), the data access layer, hosted at https://mcp.anki-addons-catalog.com/mcp
 - [Anki Addons dataset](https://huggingface.co/datasets/Ya-Alex/anki-addons)
   ([sources](https://github.com/Aleks-Ya/anki-addons-dataset)), the data
 - [Developer Guide](README-DEV.md): running from sources, tests, architecture, deployment
@@ -46,9 +45,9 @@ Anthropic SDK directly.
 | `ANKI_CATALOG_NOINDEX` | `false` | Keep search engines out of the whole site (staging): `robots.txt` disallows everything, every response has `X-Robots-Tag: noindex` |
 | `ANKI_CATALOG_MCP_URL` | | A remote MCP server endpoint (e.g. `http://localhost:8000/mcp`); unset runs the MCP server in-process |
 | `ANKI_MCP_*` | | Settings of the in-process MCP server, e.g. `ANKI_MCP_REFRESH_INTERVAL_SECONDS` (see the [MCP server](https://github.com/Aleks-Ya/anki-addons-mcp)) |
-| `HF_TOKEN` | | HuggingFace token (a secret) for downloading the dataset; also sent to a remote MCP server |
-| `ANKI_CATALOG_MCP_TIMEOUT_SECONDS` | `120` | MCP read timeout (covers a Space waking up) |
-| `ANKI_CATALOG_MCP_KEEPALIVE_SECONDS` | `600` | Ping a remote MCP server this often to keep its Space awake; `0` disables |
+| `HF_TOKEN` | | HuggingFace token (a secret) for downloading the dataset |
+| `ANKI_CATALOG_MCP_TIMEOUT_SECONDS` | `120` | MCP read timeout (covers a remote server waking up) |
+| `ANKI_CATALOG_MCP_KEEPALIVE_SECONDS` | `600` | Ping a remote MCP server this often to keep it awake; `0` disables |
 | `ANKI_CATALOG_MCP_CACHE_TTL_SECONDS` | `3600` | Cache of MCP results for the plain pages |
 | `ANKI_CATALOG_AI_TOOLS` | all except `query_sql` | JSON list of MCP tools Claude may call |
 | `ANKI_CATALOG_MODEL` | `sonnet` | `sonnet` (Claude Sonnet 5.5), `haiku` (Claude Haiku 5.5) or a full model ID; prices and the refusal fallback follow the model |

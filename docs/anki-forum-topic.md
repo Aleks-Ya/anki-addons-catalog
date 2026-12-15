@@ -22,7 +22,7 @@ All other pages work without AI:
 
 ## How it compares
 
-| | AnkiWeb | Anki Addons Catalog | Search engines (Google and others) | AI chats (ChatGPT, Claude and others) | Your AI assistant + [Anki Addons MCP server](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp) |
+| | AnkiWeb | Anki Addons Catalog | Search engines (Google and others) | AI chats (ChatGPT, Claude and others) | Your AI assistant + [Anki Addons MCP server](https://github.com/Aleks-Ya/anki-addons-mcp) |
 |---|---|---|---|---|---|
 | Ask in plain words | ❌ | ✅ | ⚠️ Keywords | ✅ | ✅ |
 | All add-ons on AnkiWeb | ✅ | ✅ | ⚠️ Only some | ⚠️ Only some | ✅ |
@@ -57,7 +57,7 @@ The site is not affiliated with AnkiWeb or the Anki project.
 
 ## Use the data in your own AI assistant
 
-The [Anki Addons MCP server](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp) gives the catalog's AI read-only access to the data. You can connect it to your own AI assistant (any assistant that supports MCP, for example Claude).
+The [Anki Addons MCP server](https://github.com/Aleks-Ya/anki-addons-mcp) gives the catalog's AI read-only access to the data. You can connect it to your own AI assistant (any assistant that supports MCP, for example Claude) at `https://mcp.anki-addons-catalog.com/mcp`.
 
 ## Report a problem or suggest an idea
 
@@ -72,4 +72,4 @@ Reply in this topic or open a [GitHub issue](https://github.com/Aleks-Ya/anki-ad
 - Website: https://www.anki-addons-catalog.com
 - Source code: [anki-addons-catalog](https://github.com/Aleks-Ya/anki-addons-catalog)
 - Data: [Anki Addons dataset](https://huggingface.co/datasets/Ya-Alex/anki-addons) ([source code](https://github.com/Aleks-Ya/anki-addons-dataset))
-- Data access for AI: [Anki Addons MCP server](https://huggingface.co/spaces/Ya-Alex/anki-addons-mcp) ([source code](https://github.com/Aleks-Ya/anki-addons-mcp))
+- Data access for AI: [Anki Addons MCP server](https://github.com/Aleks-Ya/anki-addons-mcp), endpoint `https://mcp.anki-addons-catalog.com/mcp`

@@ -118,8 +118,8 @@ It exits 0 when the host runs `TARGET`, 1 on an error stage and 2 on timeout.
 
 ### Check that the image was really rebuilt
 
-A host can serve the old image while it reports the new commit (HF's layer cache did that; on Fly.io the build is
-an export of the commit, so this is a cheap confirmation). Check the build:
+A host can serve the old image while it reports the new commit, e.g. when a layer cache reuses old files (on Fly.io
+the build is an export of the commit, so this is a cheap confirmation). Check the build:
 
 ```bash
 uv run python .claude/skills/deploy/check_build.py <TARGET> <PREVIOUS> <ENV>
@@ -163,7 +163,7 @@ if any check fails:
   has no such page (before 0.12.0) or the site has no `ANKI_CATALOG_ADMIN_TOKEN`.
 - `MCP server`: the server must be `in-process`; the detail gives the dataset date and the number of "Catalog
   unavailable" pages since the start. A URL means the setting `ANKI_CATALOG_MCP_URL` is set: warn the user, since
-  the MCP Space on HF has answered with HTTP 429 in bursts (README-DEV, "MCP server").
+  the site then depends on a remote server (README-DEV, "MCP server").
 - `Turnstile` must be on with the real keys on both targets (`turnstile` in `target.py`): the search page must have
   a site key other than the test key `1x00000000000000000000AA`, the status must say "on", and the probe checks
   "HTTPS siteverify, default" and "secret" must be ok, with the real secret ("accepted by Cloudflare"). Other failed
