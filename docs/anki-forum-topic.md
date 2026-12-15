@@ -1,8 +1,26 @@
-# Anki Addons Catalog: find add-ons by asking in plain words
+# Anki Addons Catalog: AI-powered search across all add-ons, for users and developers
 
 **Website: https://www.anki-addons-catalog.com**
 
+All add-ons from AnkiWeb with GitHub and Anki Forum data, updated every day. For Anki users and add-on developers.
+
 This is the support topic of Anki Addons Catalog. Ask questions, report problems and suggest ideas here.
+
+## Who it is for
+
+**Anki users** who look for add-ons:
+
+- Find add-ons for your task, also when you do not know their names.
+- Check if an add-on works on your Anki version and if it is still maintained.
+- Find a maintained fork or an alternative when an add-on stopped working.
+
+**Add-on developers**:
+
+- Before you make a new add-on, check if a similar add-on already exists.
+- See the forks, copies and other versions of your add-on, and compare them.
+- See the history of your add-on over time, and all add-ons of a GitHub user.
+- See new add-ons, rising GitHub stars and statistics of all add-ons (Anki versions, programming languages and more).
+- Connect the [Anki Addons MCP server](https://github.com/Aleks-Ya/anki-addons-mcp) to your AI coding assistant, so it can use the add-on data while you work.
 
 ## What it does
 
