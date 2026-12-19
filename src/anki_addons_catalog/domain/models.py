@@ -66,15 +66,12 @@ class AddonCard(BaseModel):
         )
 
 
-AUTHOR_BEST = 3
-
-
 @dataclass(frozen=True)
 class AuthorSummary:
     """The Author box of an addon page. AnkiWeb publishes no authors: the dataset groups addons through the "other
     items" lists of their AnkiWeb pages. `addon_count` is None without author data (old snapshots, or a failed call)."""
     addon_count: int | None = None
-    best: list[AddonCard] = field(default_factory=list)  # the author's best rated other addons
+    best: AddonCard | None = None  # the author's best rated addon, maybe the addon itself
     votes: int = 0
     likes: int = 0
     dislikes: int = 0
@@ -102,7 +99,7 @@ class AuthorSummary:
         users = list(dict.fromkeys(c.github_user for c in cards if c.github_user))
         if own_user and own_user not in users:
             users.insert(0, own_user)
-        return cls(addon_count=author["addon_count"], best=[c for c in cards if c.id != details["id"]][:AUTHOR_BEST],
+        return cls(addon_count=author["addon_count"], best=cards[0] if cards else None,
                    votes=sum(c.rating for c in cards), likes=sum(c.likes for c in cards),
                    dislikes=sum(c.dislikes for c in cards),
                    last_update=max((c.update_date for c in cards if c.update_date), default=None),

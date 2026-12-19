@@ -81,7 +81,7 @@
       {% if author.addon_count is not none %}<dt>Addons on AnkiWeb</dt><dd>
         {%- if author.addon_count > 1 %}{{ author.addon_count }} · <a href="/addon/{{ a.id }}/author">see all →</a>
         {%- else %}1 (only this addon){% endif %}</dd>{% endif %}
-      {% if author.best %}<dt>Best rated</dt><dd>{% for c in author.best %}<a href="/addon/{{ c.id }}">{{ c.title }}</a>{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}
+      {% if author.best %}{% set b = author.best %}<dt>Best rated addon</dt><dd><a href="/addon/{{ b.id }}">{{ b.title }}</a> <small>(👍 {{ b.likes }} · 👎 {{ b.dislikes }})</small></dd>{% endif %}
       {% if author.addon_count and author.addon_count > 1 %}<dt>Votes on all addons</dt><dd>{{ author.votes }} (👍 {{ author.likes }} · 👎 {{ author.dislikes }})</dd>
       {% if author.last_update %}<dt>Last update of any addon</dt><dd>{{ author.last_update }}</dd>{% endif %}{% endif %}
       {% if author.github_users %}<dt>GitHub</dt><dd>{% for u in author.github_users %}<a href="/author/{{ u }}">{{ u }}</a>{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}

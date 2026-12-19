@@ -186,12 +186,17 @@ def test_alternatives_of_missing_addon_is_404(make_client: Any) -> None:
 def test_addon_page_shows_author_box(make_client: Any) -> None:
     html = make_client().get(f"/addon/{KANJI}").text
     assert '<dt>Addons on AnkiWeb</dt><dd>3 · <a href="/addon/1001/author">see all →</a></dd>' in html
-    assert (f'<dt>Best rated</dt><dd><a href="/addon/{HEATMAP}">Review Heatmap</a>, '
-            f'<a href="/addon/{KANJI_COPY}">Stroke Order Reupload</a></dd>') in html
+    assert (f'<dt>Best rated addon</dt><dd><a href="/addon/{KANJI}">Kanji Helper</a> '
+            '<small>(👍 118 · 👎 2)</small></dd>') in html  # the addon itself
     assert "<dt>Votes on all addons</dt><dd>202 (👍 197 · 👎 5)</dd>" in html
     assert "<dt>Last update of any addon</dt><dd>2026-08-21</dd>" in html
     assert '<dt>GitHub</dt><dd><a href="/author/alice">alice</a></dd>' in html
     assert "more by" not in html and "Contact link" not in html
+
+
+def test_addon_page_shows_best_rated_addon_of_the_author(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{KANJI_COPY}").text
+    assert f'<dt>Best rated addon</dt><dd><a href="/addon/{KANJI}">Kanji Helper</a>' in html
 
 
 def test_addon_page_shows_single_addon_author_with_contact(make_client: Any) -> None:
@@ -199,14 +204,16 @@ def test_addon_page_shows_single_addon_author_with_contact(make_client: Any) -> 
     assert "<dt>Addons on AnkiWeb</dt><dd>1 (only this addon)</dd>" in html
     assert ('<dt>Contact link</dt><dd><a href="https://www.example.org/contact" target="_blank" '
             'rel="noopener nofollow">example.org</a></dd>') in html
-    assert "Best rated</dt>" not in html and "Votes on all addons" not in html
+    assert (f'<dt>Best rated addon</dt><dd><a href="/addon/{OCCLUSION}">Image Occlusion Plus</a> '
+            '<small>(👍 298 · 👎 2)</small></dd>') in html
+    assert "Votes on all addons" not in html
 
 
 def test_addon_page_without_author_data_still_shows_author_box(make_client: Any) -> None:
     html = make_client().get(f"/addon/{FORK}").text
     assert "<h3>Author</h3>" in html and "<p>No author data.</p>" in html
     assert '<dt>GitHub</dt><dd><a href="/author/carol">carol</a></dd>' in html
-    assert "Addons on AnkiWeb" not in html
+    assert "Addons on AnkiWeb" not in html and "Best rated addon" not in html
 
 
 def test_addon_page_works_when_author_call_fails(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
