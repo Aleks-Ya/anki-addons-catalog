@@ -9,6 +9,11 @@
 - Write that prompt in terms of the wanted result. Do not include implementation details such as file names, function
   names, code or test instructions: the session in that repository decides them.
 
+# Git
+
+- Work and commit on the `main` branch. Create another branch only when the user asks for one explicitly. `/deploy`
+  and `/release` expect the commits on `main`.
+
 # Testing with the real AI
 
 - Run the app locally only through `.claude/skills/update-mcp/local_check.py` (usage in its docstring; the MCP version
