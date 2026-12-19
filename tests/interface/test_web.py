@@ -206,7 +206,8 @@ def test_addon_page_shows_single_addon_author_with_contact(make_client: Any) -> 
             'rel="noopener nofollow">example.org</a></dd>') in html
     assert (f'<dt>Best rated addon</dt><dd><a href="/addon/{OCCLUSION}">Image Occlusion Plus</a> '
             '<small>(👍 298 · 👎 2)</small></dd>') in html
-    assert "Votes on all addons" not in html
+    assert "<dt>Votes on all addons</dt><dd>300 (👍 298 · 👎 2)</dd>" in html
+    assert "<dt>Last update of any addon</dt><dd>2026-08-01</dd>" in html
 
 
 def test_addon_page_without_author_data_still_shows_author_box(make_client: Any) -> None:
@@ -214,6 +215,7 @@ def test_addon_page_without_author_data_still_shows_author_box(make_client: Any)
     assert "<h3>Author</h3>" in html and "<p>No author data.</p>" in html
     assert '<dt>GitHub</dt><dd><a href="/author/carol">carol</a></dd>' in html
     assert "Addons on AnkiWeb" not in html and "Best rated addon" not in html
+    assert "Votes on all addons" not in html
 
 
 def test_addon_page_works_when_author_call_fails(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
