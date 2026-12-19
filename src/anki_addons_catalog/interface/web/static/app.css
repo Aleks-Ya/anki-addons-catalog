@@ -62,6 +62,7 @@ th.with-info .info, dd.with-info .info { position: static; }
 .info > div p:last-child { margin-bottom: 0; }
 .facts { margin-bottom: 2rem; }
 .facts article { margin: 0; }
+@media (min-width: 768px) { .grid.facts { grid-template-columns: repeat(2, 1fr); } }  /* 2×2 boxes */
 .facts dl { display: grid; grid-template-columns: max-content 1fr; gap: .25rem 1rem; margin: 0; }
 .facts dd { margin: 0; }
 .readme, .description-html { overflow-x: auto; }

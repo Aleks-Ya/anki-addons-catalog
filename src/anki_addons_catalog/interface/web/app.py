@@ -39,6 +39,7 @@ from anki_addons_catalog.domain.models import (
     SORTS,
     AddonCard,
     AnswerEvent,
+    AuthorSummary,
     SearchFilters,
     ai_use_reasons,
 )
@@ -410,6 +411,13 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
         keywords = " ".join(text.split())[:MAX_KEYWORD_CHARS].strip()
         return RedirectResponse(search_url("", SearchFilters(keywords=keywords or None)), status_code=303)
 
+    async def author_cards(addon_id: int) -> list[AddonCard] | None:
+        """The addons of the addon's AnkiWeb author; None when the call fails: the page works without them."""
+        try:
+            return [AddonCard.model_validate(c) for c in await ctx.catalog.author_addons(addon_id)]
+        except (CatalogUnavailable, ToolFailed):
+            return None
+
     @app.get("/addon/{addon_id}", response_class=HTMLResponse)
     async def addon(request: Request, addon_id: int, anki: str = "") -> HTMLResponse:
         view("addon")
@@ -419,6 +427,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
         shared_with = (details.get("github") or {}).get("shared_with") or []
         anki = anki.strip()[:20]
         card = AddonCard.from_details(details)
+        author_task = asyncio.create_task(author_cards(addon_id) if details.get("author") else asyncio.sleep(0, None))
         maintenance, similar, readme, description_html, description, family = await asyncio.gather(
             ctx.catalog.maintenance(addon_id), ctx.catalog.similar(addon_id), ctx.catalog.readme(addon_id),
             ctx.catalog.description_html(addon_id), ctx.catalog.description(addon_id),
@@ -440,6 +449,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
                     readme=None if isinstance(readme, BaseException) else readme,
                     description_html=None if isinstance(description_html, BaseException) else description_html,
                     description=None if isinstance(description, BaseException) else description,
+                    author=AuthorSummary.of(details, await author_task),
                     family=family, parent=parent, best=best_values(family["members"]) if family else {},
                     original=original[0] if original else None, copies=copies, same_repo=same_repo,
                     same_repo_more=len(shared_with) - len(same_repo),
@@ -458,6 +468,20 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
             similar = []  # the AI answer still works without the list
         return await page(request, "alternatives.html", a=details, filters=filters,
                           q=alternatives_query(details["anki_web"]["title"], addon_id), similar=similar)
+
+    @app.get("/addon/{addon_id}/author", response_class=HTMLResponse)
+    async def addon_author(request: Request, addon_id: int) -> HTMLResponse:
+        """All addons of the AnkiWeb author of an addon. The URL names an addon: author ids can change between
+        snapshots."""
+        view("addon_author")
+        details = await ctx.catalog.addon(addon_id)
+        if not details.get("author"):
+            return await page(request, "error.html", 404, title="Not found",
+                              message=f"The catalog has no author data for addon {addon_id}.")
+        cards = await ctx.catalog.author_addons(addon_id)
+        return await page(request, "list.html", title=f"Addons by the author of {details['anki_web']['title']}",
+                          subtitle="AnkiWeb shows no author names. The catalog finds the addons of one author from "
+                                   "the lists of other addons on their AnkiWeb pages.", cards=cards)
 
     @app.get("/addon/{addon_id}/history")
     async def addon_history(addon_id: int) -> JSONResponse:

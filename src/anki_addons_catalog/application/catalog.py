@@ -101,6 +101,12 @@ class CatalogService:
         page: dict[str, Any] = await self.call("list_addons_by_author", github_user=github_user)
         return page
 
+    async def author_addons(self, addon_id: int) -> list[dict[str, Any]]:
+        """All addons of the AnkiWeb author of an addon, best rated first; fails for an addon without author data."""
+        page: dict[str, Any] = await self.call("list_addons_by_author", addon_id=addon_id)
+        items: list[dict[str, Any]] = page["items"]
+        return items
+
     async def statistics(self) -> dict[str, Any]:
         stats: dict[str, Any] = await self.call("get_statistics", group_by=STAT_GROUPS, top_values=15)
         return stats

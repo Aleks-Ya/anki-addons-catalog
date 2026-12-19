@@ -69,7 +69,7 @@ def sse_events(text: str) -> list[tuple[str, Any]]:
 
 
 @pytest.mark.parametrize("path", ["/", "/search?q=kanji", f"/addon/{KANJI}", f"/addon/{OCCLUSION}?anki=25.02",
-                                  "/top/rating", "/top/recently_updated", "/author/alice", "/stats", "/changes",
+                                  "/top/rating", "/top/recently_updated", "/author/alice", f"/addon/{KANJI}/author", "/stats", "/changes",
                                   "/about", "/tags", "/tag/dictionary", "/tag/obsolete"])
 def test_pages_render(make_client: Any, path: str) -> None:
     response = make_client().get(path)
@@ -181,6 +181,52 @@ def test_alternatives_page_passes_the_anki_version_to_the_ai(make_client: Any) -
 
 def test_alternatives_of_missing_addon_is_404(make_client: Any) -> None:
     assert make_client().get("/addon/42/alternatives").status_code == 404
+
+
+def test_addon_page_shows_author_box(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{KANJI}").text
+    assert '<dt>Addons on AnkiWeb</dt><dd>3 · <a href="/addon/1001/author">see all →</a></dd>' in html
+    assert (f'<dt>Best rated</dt><dd><a href="/addon/{HEATMAP}">Review Heatmap</a>, '
+            f'<a href="/addon/{KANJI_COPY}">Stroke Order Reupload</a></dd>') in html
+    assert "<dt>Votes on all addons</dt><dd>202 (👍 197 · 👎 5)</dd>" in html
+    assert "<dt>Last update of any addon</dt><dd>2026-08-21</dd>" in html
+    assert '<dt>GitHub</dt><dd><a href="/author/alice">alice</a></dd>' in html
+    assert "more by" not in html and "Contact link" not in html
+
+
+def test_addon_page_shows_single_addon_author_with_contact(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{OCCLUSION}").text
+    assert "<dt>Addons on AnkiWeb</dt><dd>1 (only this addon)</dd>" in html
+    assert ('<dt>Contact link</dt><dd><a href="https://www.example.org/contact" target="_blank" '
+            'rel="noopener nofollow">example.org</a></dd>') in html
+    assert "Best rated</dt>" not in html and "Votes on all addons" not in html
+
+
+def test_addon_page_without_author_data_still_shows_author_box(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{FORK}").text
+    assert "<h3>Author</h3>" in html and "<p>No author data.</p>" in html
+    assert '<dt>GitHub</dt><dd><a href="/author/carol">carol</a></dd>' in html
+    assert "Addons on AnkiWeb" not in html
+
+
+def test_addon_page_works_when_author_call_fails(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    async def fail(*args: Any, **kwargs: Any) -> Any:
+        raise ToolFailed("list_addons_by_author", "boom")
+    monkeypatch.setattr(CatalogService, "author_addons", fail)
+    response = make_client().get(f"/addon/{KANJI}")
+    assert response.status_code == 200 and "<p>No author data.</p>" in response.text
+
+
+def test_author_page_lists_addons_of_the_author(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{KANJI_COPY}/author").text
+    assert "Addons by the author of Stroke Order Reupload" in html
+    assert all(f'href="/addon/{i}"' in html for i in (KANJI, HEATMAP, KANJI_COPY))
+    assert f'href="/addon/{OCCLUSION}"' not in html
+
+
+@pytest.mark.parametrize("addon_id", [FORK, 42])
+def test_author_page_without_author_data_is_404(make_client: Any, addon_id: int) -> None:
+    assert make_client().get(f"/addon/{addon_id}/author").status_code == 404
 
 
 def test_addon_page_shows_github_fork_count(make_client: Any) -> None:

@@ -2,6 +2,7 @@ import re
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from typing import Any, Literal
+from urllib.parse import urlparse
 
 from pydantic import BaseModel
 
@@ -63,6 +64,49 @@ class AddonCard(BaseModel):
             duplicate_of=(details.get("duplicate_of") or {}).get("id"), duplicates=details.get("duplicates") or [],
             ai_development={k: v for k, v in evidence.items() if v} or None,
         )
+
+
+AUTHOR_BEST = 3
+
+
+@dataclass(frozen=True)
+class AuthorSummary:
+    """The Author box of an addon page. AnkiWeb publishes no authors: the dataset groups addons through the "other
+    items" lists of their AnkiWeb pages. `addon_count` is None without author data (old snapshots, or a failed call)."""
+    addon_count: int | None = None
+    best: list[AddonCard] = field(default_factory=list)  # the author's best rated other addons
+    votes: int = 0
+    likes: int = 0
+    dislikes: int = 0
+    last_update: str | None = None
+    github_users: list[str] = field(default_factory=list)
+    contact_url: str | None = None
+
+    @property
+    def contact_domain(self) -> str | None:
+        if not self.contact_url:
+            return None
+        host = urlparse(self.contact_url).hostname or self.contact_url
+        return host.removeprefix("www.")
+
+    @classmethod
+    def of(cls, details: dict[str, Any], cards: list[AddonCard] | None) -> "AuthorSummary":
+        """`cards` are all the author's addons, best rated first (list_addons_by_author); None when unknown."""
+        contact = details["anki_web"].get("contact_author_url") or None
+        if contact and urlparse(contact).scheme not in ("http", "https"):
+            contact = None  # the author sets the link: no javascript: or other schemes
+        author = details.get("author")
+        own_user = (details.get("github") or {}).get("user")
+        if not author or cards is None:
+            return cls(github_users=[own_user] if own_user else [], contact_url=contact)
+        users = list(dict.fromkeys(c.github_user for c in cards if c.github_user))
+        if own_user and own_user not in users:
+            users.insert(0, own_user)
+        return cls(addon_count=author["addon_count"], best=[c for c in cards if c.id != details["id"]][:AUTHOR_BEST],
+                   votes=sum(c.rating for c in cards), likes=sum(c.likes for c in cards),
+                   dislikes=sum(c.dislikes for c in cards),
+                   last_update=max((c.update_date for c in cards if c.update_date), default=None),
+                   github_users=users, contact_url=contact)
 
 
 def ai_use_reasons(ai_development: dict[str, list[str]] | None, ai_tags: list[str]) -> list[str]:

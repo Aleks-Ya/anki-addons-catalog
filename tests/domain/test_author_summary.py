@@ -1,0 +1,47 @@
+from typing import Any
+
+from anki_addons_catalog.domain.models import AddonCard, AuthorSummary
+
+
+def details(addon_id: int = 1, author: dict[str, int] | None = None, user: str | None = None,
+            contact: str | None = None) -> dict[str, Any]:
+    return {"id": addon_id, "anki_web": {"title": "T", "addon_page_url": "u", "contact_author_url": contact},
+            "github": {"user": user} if user else None, "author": author}
+
+
+def card(addon_id: int, likes: int, dislikes: int, update_date: str | None, user: str | None = None) -> AddonCard:
+    return AddonCard(id=addon_id, title=f"A{addon_id}", url="u", rating=likes + dislikes, likes=likes,
+                     dislikes=dislikes, update_date=update_date, github_user=user)
+
+
+def test_without_author_data_keeps_own_github_user_and_contact() -> None:
+    summary = AuthorSummary.of(details(user="alice", contact="https://example.org/x"), None)
+    assert summary.addon_count is None
+    assert summary.github_users == ["alice"]
+    assert summary.contact_domain == "example.org"
+
+
+def test_failed_author_call_counts_as_no_author_data() -> None:
+    assert AuthorSummary.of(details(author={"id": 1, "addon_count": 2}), None).addon_count is None
+
+
+def test_single_addon_author_has_no_other_addons() -> None:
+    summary = AuthorSummary.of(details(author={"id": 1, "addon_count": 1}), [card(1, 5, 1, "2026-01-01")])
+    assert summary.addon_count == 1
+    assert summary.best == []
+
+
+def test_author_with_many_addons() -> None:
+    cards = [card(5, 50, 0, "2025-01-01", "bob"), card(1, 10, 2, "2026-03-01"), card(2, 4, 1, None, "alice"),
+             card(3, 2, 0, "2024-01-01", "bob"), card(4, 1, 0, "2023-01-01")]
+    summary = AuthorSummary.of(details(author={"id": 1, "addon_count": 5}, user="carol"), cards)
+    assert [c.id for c in summary.best] == [5, 2, 3]  # the MCP order, without the addon itself, at most 3
+    assert (summary.votes, summary.likes, summary.dislikes) == (70, 67, 3)
+    assert summary.last_update == "2026-03-01"
+    assert summary.github_users == ["carol", "bob", "alice"]
+
+
+def test_contact_link_must_be_http() -> None:
+    assert AuthorSummary.of(details(contact="javascript:alert(1)"), None).contact_url is None
+    summary = AuthorSummary.of(details(contact="https://www.youtube.com/watch?v=1"), None)
+    assert summary.contact_domain == "youtube.com"

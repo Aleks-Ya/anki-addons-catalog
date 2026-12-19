@@ -74,6 +74,15 @@ async def test_snapshots_stats_changes(counting: CountingCatalog) -> None:
     assert [c["id"] for c in (await service.by_author("bob"))["items"]] == [OCCLUSION]
 
 
+async def test_author_addons(counting: CountingCatalog) -> None:
+    service = CatalogService(counting)
+    assert [c["id"] for c in await service.author_addons(KANJI_COPY)] == [KANJI, HEATMAP, KANJI_COPY]
+    await service.author_addons(KANJI_COPY)
+    assert counting.calls == ["list_addons_by_author"]
+    with pytest.raises(ToolFailed):
+        await service.author_addons(FORK)  # no author data
+
+
 async def test_search_and_browse_with_filters(counting: CountingCatalog) -> None:
     service = CatalogService(counting)
     assert [c["id"] for c in (await service.search("heatmap"))["items"]] == [FORK, FORK_OF_FORK]  # obsolete hidden by default

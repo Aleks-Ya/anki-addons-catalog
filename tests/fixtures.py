@@ -14,6 +14,7 @@ HEATMAP = 1003
 FORK = 1004
 FORK_OF_FORK = 1005
 KANJI_COPY = 1006
+KANJI_AUTHOR = (KANJI, 3)  # KANJI, HEATMAP and KANJI_COPY: one AnkiWeb author
 OLD = date(2026, 8, 1)
 LATEST = date(2026, 9, 1)
 LATEST_CREATED = "2026-09-03T04:05:00"
@@ -38,7 +39,9 @@ def _addon(addon_id: int, title: str, *, likes: int, dislikes: int, update_date:
            shared_with: list[int] | None = None, github_license: str = "MIT",
            license: tuple[str, str] | None = None, clamav: list[str] | None = None,
            ai_tooling: list[str] | None = None, ai_declaration: list[str] | None = None,
-           repo_created: str | None = "2019-05-01T08:00:00") -> AddonDetails:
+           repo_created: str | None = "2019-05-01T08:00:00", author: tuple[int, int] | None = None,
+           contact: str | None = None) -> AddonDetails:
+    """`author` is (author id, the author's addon count)."""
     record: dict[str, Any] = {
         "id": addon_id,
         "anki_web": {
@@ -50,8 +53,9 @@ def _addon(addon_id: int, title: str, *, likes: int, dislikes: int, update_date:
                           "min_point_version": to_point(anki_version), "max_version_kind": "open"}],
             "links": [{"url": f"https://example.com/{addon_id}", "section": "description", "count": 1,
                        "texts": ["site"]}], "description_language": "en", "description_pre_wrap": pre_wrap,
-            "ai_declaration_markers": ai_declaration or [],
+            "ai_declaration_markers": ai_declaration or [], "contact_author_url": contact,
         },
+        "author": {"id": author[0], "addon_count": author[1]} if author else None,
         "github": {
             "user": user, "repo": repo or title.lower().replace(" ", "-"), "stars": stars, "license": github_license,
             "last_commit": update_date + "T10:00:00", "created_at": repo_created, "language_bytes": [{"name": "Python", "bytes": 1000}, {"name": "CSS", "bytes": 200}],
@@ -82,7 +86,7 @@ def latest_addons() -> list[AddonDetails]:
         _addon(KANJI, "Kanji Helper", likes=118, dislikes=2, update_date="2026-08-20", anki_version="25.02~",
                summary="Shows kanji stroke order.", description="Kanji stroke order and readings.", tags=["dictionary"],
                user="alice", stars=50, languages=["Python", "JavaScript"], duplicates=[KANJI_COPY],
-               license=("MIT", "package_file"), clamav=[], ai_tooling=["claude-code", "cursor"],
+               license=("MIT", "package_file"), clamav=[], ai_tooling=["claude-code", "cursor"], author=KANJI_AUTHOR,
                shared_with=[KANJI_COPY], readme="# Kanji Helper\n\n<script>alert(1)</script>\n\nSee [docs](https://x.org), [manual](docs/manual.md), [top](#usage).\n\n![shot](img/a.png)\n\n"
                       '<p align="center"><a href="https://y.org" target="_blank"><img src="img/b.png"></a></p>\n\n'
                       '<img src="x.png" onerror="alert(2)"><a href="javascript:alert(3)">js</a>\n\n'
@@ -90,13 +94,14 @@ def latest_addons() -> list[AddonDetails]:
         _addon(OCCLUSION, "Image Occlusion Plus", likes=298, dislikes=2, update_date="2026-08-01",
                anki_version="2.1.66~", summary="Creates image occlusion cards.", description="Hide parts of an image.",
                tags=["image-occlusion"], user="bob", stars=500, github_license="NOASSERTION", ai_declaration=["vibe-coded"],
-               license=("GPL-3.0", "readme"),
+               license=("GPL-3.0", "readme"), author=(OCCLUSION, 1), contact="https://www.example.org/contact",
                description_html='<h2>Occlusion</h2><p><img src="https://example.com/o.png" width="900"></p>'
                                 '<p><a href="https://example.com/docs">docs</a><script>alert(4)</script>'
                                 '<a href="javascript:alert(5)" onclick="alert(6)">js</a></p>'),
         _addon(HEATMAP, "Review Heatmap", likes=78, dislikes=2, update_date="2024-01-10", anki_version="2.1.20~",
                summary="Heatmap of reviews.", description="Heatmap of review history.",
-               tags=["statistics", "obsolete"], description_html="Line one\nLine two", pre_wrap=True, forks=[FORK]),
+               tags=["statistics", "obsolete"], description_html="Line one\nLine two", pre_wrap=True, forks=[FORK],
+               author=KANJI_AUTHOR),
         _addon(FORK, "Heatmap Revived", likes=8, dislikes=2, update_date="2026-07-15", anki_version="25.02~",
                summary="Maintained fork of the review heatmap.", description="Review heatmap for new Anki.",
                tags=["statistics"], user="carol", stars=5, fork_source="glutanimate/review-heatmap",
@@ -108,7 +113,7 @@ def latest_addons() -> list[AddonDetails]:
         _addon(KANJI_COPY, "Stroke Order Reupload", likes=1, dislikes=1, update_date="2026-08-21",
                anki_version="25.02~", summary="Shows stroke order.", description="Stroke order.", tags=["dictionary"],
                user="alice", repo="kanji-helper", stars=50, duplicate_of={"id": KANJI, "evidence": "same_package"},
-               shared_with=[KANJI], repo_created=None),
+               shared_with=[KANJI], repo_created=None, author=KANJI_AUTHOR),
     ]
 
 

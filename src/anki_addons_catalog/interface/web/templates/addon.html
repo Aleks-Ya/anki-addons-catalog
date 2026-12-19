@@ -61,7 +61,7 @@
     <h3>GitHub</h3>
     {% if gh and gh.user %}
     <dl>
-      <dt>Repository</dt><dd><a href="{{ gh.url }}" target="_blank" rel="noopener">{{ gh.user }}/{{ gh.repo }}</a> · <a href="/author/{{ gh.user }}">more by {{ gh.user }}</a></dd>
+      <dt>Repository</dt><dd><a href="{{ gh.url }}" target="_blank" rel="noopener">{{ gh.user }}/{{ gh.repo }}</a></dd>
       {% if same_repo %}<dt>Same repository</dt><dd>{% for r in same_repo %}<a href="/addon/{{ r.id }}">{{ r.title }}</a>{{ ", " if not loop.last }}{% endfor %}{% if same_repo_more > 0 %} and {{ same_repo_more }} more{% endif %}</dd>{% endif %}
       {% if gh.fork_source %}<dt>Fork of</dt><dd><a href="https://github.com/{{ gh.fork_source }}" target="_blank" rel="noopener">{{ gh.fork_source }}</a></dd>{% endif %}
       <dt>Stars</dt><dd>⭐ {{ gh.stars }}{% if gh.fork_count is not none %} · forks {{ gh.fork_count }}{% endif %}{% if gh.open_issues is not none %} · open issues {{ gh.open_issues }}{% endif %}{% if gh.shared_with %} <small>(for the whole repository)</small>{% endif %}</dd>
@@ -72,6 +72,22 @@
       {% if gh.tests_count is not none %}<dt>Tests</dt><dd>{{ gh.tests_count }}</dd>{% endif %}
     </dl>
     {% else %}<p>No GitHub repository linked.</p>{% endif %}
+  </article>
+  <article>
+    <h3>Author</h3>
+    {% if author.addon_count is none %}<p>No author data.</p>{% endif %}
+    {% if author.addon_count is not none or author.github_users or author.contact_url %}
+    <dl>
+      {% if author.addon_count is not none %}<dt>Addons on AnkiWeb</dt><dd>
+        {%- if author.addon_count > 1 %}{{ author.addon_count }} · <a href="/addon/{{ a.id }}/author">see all →</a>
+        {%- else %}1 (only this addon){% endif %}</dd>{% endif %}
+      {% if author.best %}<dt>Best rated</dt><dd>{% for c in author.best %}<a href="/addon/{{ c.id }}">{{ c.title }}</a>{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}
+      {% if author.addon_count and author.addon_count > 1 %}<dt>Votes on all addons</dt><dd>{{ author.votes }} (👍 {{ author.likes }} · 👎 {{ author.dislikes }})</dd>
+      {% if author.last_update %}<dt>Last update of any addon</dt><dd>{{ author.last_update }}</dd>{% endif %}{% endif %}
+      {% if author.github_users %}<dt>GitHub</dt><dd>{% for u in author.github_users %}<a href="/author/{{ u }}">{{ u }}</a>{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}
+      {% if author.contact_url %}<dt>Contact link</dt><dd><a href="{{ author.contact_url }}" target="_blank" rel="noopener nofollow">{{ author.contact_domain }}</a></dd>{% endif %}
+    </dl>
+    {% endif %}
   </article>
 </div>
 
