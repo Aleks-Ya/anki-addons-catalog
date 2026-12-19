@@ -226,8 +226,10 @@ def test_addon_page_explains_unrecognized_github_license(make_client: Any) -> No
                                                 (FORK_OF_FORK, "ClamAV matched: PUA.Win.Packer.Upx-1")])
 def test_addon_page_shows_virus_scan(make_client: Any, addon_id: int, scan: str) -> None:
     html = make_client().get(f"/addon/{addon_id}").text
-    assert f"<dt>Virus scan</dt><dd>{scan}" in html
-    assert "No match does not prove that the code is safe." in html
+    assert (f'<dt>Virus scan</dt><dd class="with-info">{scan} <details class="info">'
+            '<summary aria-label="About the virus scan" title="About the virus scan">ⓘ</summary>\n'
+            "  <div><p>A match does not prove malware. No match does not prove that the code is safe.</p></div></details></dd>"
+            ) in html
 
 
 def test_addon_page_without_package_has_no_virus_scan(make_client: Any) -> None:

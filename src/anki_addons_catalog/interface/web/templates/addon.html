@@ -4,10 +4,11 @@
 {% block description %}{{ (a.ai.summary if a.ai and a.ai.summary else w.title) | truncate(160) }}{% endblock %}
 {% block head %}<link rel="canonical" href="{{ public_url }}/addon/{{ a.id }}">{% endblock %}
 {% block content %}
-{% macro download_info(addon_id) %}<details class="info"><summary aria-label="About the download" title="About the download">ⓘ</summary>
-  <div><p>The best way to install an addon is in Anki: Tools → Add-ons → Get Add-ons…, then enter the code <code>{{ addon_id }}</code>.</p>
+{% macro info(label) %}<details class="info"><summary aria-label="{{ label }}" title="{{ label }}">ⓘ</summary>
+  <div>{{ caller() }}</div></details>{% endmacro %}
+{% macro download_info(addon_id) %}{% call info("About the download") %}<p>The best way to install an addon is in Anki: Tools → Add-ons → Get Add-ons…, then enter the code <code>{{ addon_id }}</code>.</p>
     <p>These files are copies from the catalog's data. They can be older than the files on AnkiWeb. The author's license applies to them.</p>
-    <p>To install a downloaded file, use Tools → Add-ons → Install from file…</p></div></details>{% endmacro %}
+    <p>To install a downloaded file, use Tools → Add-ons → Install from file…</p>{% endcall %}{% endmacro %}
 <hgroup>
   <h1>{{ w.title }}</h1>
   <p>AnkiWeb addon <code>{{ a.id }}</code>
@@ -41,9 +42,9 @@
         {%- else %}Not found <small>(this does not mean that the addon has no license)</small>{% endif %}</dd>
       {% if newest_package %}<dt>Package</dt><dd class="with-info"><a href="{{ newest_package.download_url }}" rel="noopener" title="{{ newest_package.file_name }}">Download</a>
         {%- if newest_package.size_bytes is not none %} <small>{{ newest_package.size_bytes | filesizeformat }}</small>{% endif %} {{ download_info(a.id) }}</dd>{% endif %}
-      {% if a.package and a.package.clamav_signatures is not none %}<dt>Virus scan</dt><dd>
-        {%- if a.package.clamav_signatures %}ClamAV matched: {{ a.package.clamav_signatures | join(", ") }}{% else %}No ClamAV match{% endif %}
-        <small>A match does not prove malware. No match does not prove that the code is safe.</small></dd>{% endif %}
+      {% if a.package and a.package.clamav_signatures is not none %}<dt>Virus scan</dt><dd class="with-info">
+        {%- if a.package.clamav_signatures %}ClamAV matched: {{ a.package.clamav_signatures | join(", ") }}{% else %}No ClamAV match{% endif %} {% call info("About the virus scan") -%}
+        <p>A match does not prove malware. No match does not prove that the code is safe.</p>{% endcall %}</dd>{% endif %}
       {% if a.package and a.package.language_bytes %}<dt>Languages</dt><dd>{{ a.package.language_bytes | map(attribute="name") | join(", ") }}</dd>{% endif %}
       {% if w.description_language %}<dt>Description language</dt><dd>{{ w.description_language }}</dd>{% endif %}
     </dl>
