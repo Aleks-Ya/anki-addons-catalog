@@ -69,7 +69,7 @@ def sse_events(text: str) -> list[tuple[str, Any]]:
 
 
 @pytest.mark.parametrize("path", ["/", "/search?q=kanji", f"/addon/{KANJI}", f"/addon/{OCCLUSION}?anki=25.02",
-                                  "/top/rating", "/top/recently_updated", "/author/alice", f"/addon/{KANJI}/author", "/stats", "/changes",
+                                  "/top/rating", "/top/recently_updated", "/author/alice", f"/addon/{KANJI}/author", f"/addon/{KANJI}/repository", "/stats", "/changes",
                                   "/about", "/tags", "/tag/dictionary", "/tag/obsolete"])
 def test_pages_render(make_client: Any, path: str) -> None:
     response = make_client().get(path)
@@ -395,14 +395,28 @@ def test_copy_page_links_its_original(make_client: Any) -> None:
 def test_original_page_lists_its_copies_and_repo_addons(make_client: Any) -> None:
     html = make_client().get(f"/addon/{KANJI}").text
     assert f'Copies of this addon: <a href="/addon/{KANJI_COPY}">Stroke Order Reupload</a></p>' in html
-    assert f'<dt>Same repository</dt><dd><a href="/addon/{KANJI_COPY}">Stroke Order Reupload</a></dd>' in html
+    assert f'<dt>Addons in this repository</dt><dd>2 · <a href="/addon/{KANJI}/repository">see all →</a></dd>' in html
     assert "<small>(for the whole repository)</small>" in html and 'class="copy-of"' not in html
+
+
+def test_repository_page_lists_addons_of_the_repository(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{KANJI_COPY}/repository").text
+    assert ('<h1>Addons in the GitHub repository <a href="https://github.com/alice/kanji-helper" target="_blank" '
+            'rel="noopener">alice/kanji-helper</a></h1>') in html
+    assert "<title>alice/kanji-helper: addons in the same repository – Anki Addons Catalog</title>" in html
+    assert f'href="/addon/{KANJI}"' in html and f'href="/addon/{KANJI_COPY}"' in html
+    assert f'href="/addon/{OCCLUSION}"' not in html
+
+
+@pytest.mark.parametrize("addon_id", [HEATMAP, 42])
+def test_repository_page_without_repository_is_404(make_client: Any, addon_id: int) -> None:
+    assert make_client().get(f"/addon/{addon_id}/repository").status_code == 404
 
 
 def test_addon_page_without_copies_or_shared_repo(make_client: Any) -> None:
     html = make_client().get(f"/addon/{OCCLUSION}").text
     assert 'class="copy-of"' not in html and 'class="copies"' not in html
-    assert "Same repository" not in html and "for the whole repository" not in html
+    assert "Addons in this repository" not in html and "for the whole repository" not in html
 
 
 def test_addon_page_renders_readme_safely(make_client: Any) -> None:

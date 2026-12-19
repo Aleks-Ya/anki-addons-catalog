@@ -62,7 +62,7 @@
     {% if gh and gh.user %}
     <dl>
       <dt>Repository</dt><dd><a href="{{ gh.url }}" target="_blank" rel="noopener">{{ gh.user }}/{{ gh.repo }}</a></dd>
-      {% if same_repo %}<dt>Same repository</dt><dd>{% for r in same_repo %}<a href="/addon/{{ r.id }}">{{ r.title }}</a>{{ ", " if not loop.last }}{% endfor %}{% if same_repo_more > 0 %} and {{ same_repo_more }} more{% endif %}</dd>{% endif %}
+      {% if gh.shared_with %}<dt>Addons in this repository</dt><dd>{{ gh.shared_with | length + 1 }} · <a href="/addon/{{ a.id }}/repository">see all →</a></dd>{% endif %}
       {% if gh.fork_source %}<dt>Fork of</dt><dd><a href="https://github.com/{{ gh.fork_source }}" target="_blank" rel="noopener">{{ gh.fork_source }}</a></dd>{% endif %}
       <dt>Stars</dt><dd>⭐ {{ gh.stars }}{% if gh.fork_count is not none %} · forks {{ gh.fork_count }}{% endif %}{% if gh.open_issues is not none %} · open issues {{ gh.open_issues }}{% endif %}{% if gh.shared_with %} <small>(for the whole repository)</small>{% endif %}</dd>
       {% if gh.created_at %}<dt>Repository created</dt><dd>{{ gh.created_at[:10] }}</dd>{% endif %}
