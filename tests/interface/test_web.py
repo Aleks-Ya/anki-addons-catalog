@@ -169,6 +169,7 @@ def test_alternatives_page_asks_about_the_addon(make_client: Any) -> None:
     html = make_client().get(f"/addon/{HEATMAP}/alternatives").text
     assert "<title>Review Heatmap: alternatives – Anki Addons Catalog</title>" in html
     assert f'<h1>Alternatives to <a href="/addon/{HEATMAP}">Review Heatmap</a></h1>' in html
+    assert "AnkiWeb addon" not in html and "For Anki" not in html
     assert f'data-query="Alternatives to Review Heatmap (addon {HEATMAP})"' in html and 'data-filters=""' in html
     assert '<meta name="robots" content="noindex">' in html and 'id="ai-start"' not in html
     assert f'<link rel="canonical" href="https://example.org/addon/{HEATMAP}/alternatives">' in html
@@ -177,7 +178,7 @@ def test_alternatives_page_asks_about_the_addon(make_client: Any) -> None:
 
 def test_alternatives_page_passes_the_anki_version_to_the_ai(make_client: Any) -> None:
     html = make_client().get(f"/addon/{HEATMAP}/alternatives", params={"anki": "25.02"}).text
-    assert 'data-filters="anki=25.02"' in html and "for Anki 25.02" in html
+    assert 'data-filters="anki=25.02"' in html and "<p>For Anki 25.02</p>" in html
 
 
 def test_alternatives_of_missing_addon_is_404(make_client: Any) -> None:
