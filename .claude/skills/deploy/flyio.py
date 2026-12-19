@@ -13,9 +13,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from history import decide, known
+from history import decide, known, lost
 from host import Check, Plan, State, Status
-from repo import git, is_ancestor
+from repo import is_ancestor
 
 SHA = re.compile(r"[0-9a-f]{40}")
 RUNNING = {"started"}
@@ -119,12 +119,8 @@ class FlyApp:
         fast_forward = deployed is not None and is_ancestor(deployed, sha)
         is_known = deployed is not None and not fast_forward and known(deployed, any_branch)
         mode = decide(sha, deployed, status.state == "running", status.sha, fast_forward, is_known)
-        notes = []
-        if mode == "rollback":
-            notes = ["the app would lose:", git("log", "--oneline", f"{sha}..{deployed}")]
-        if mode == "foreign":
-            notes = [f"the app runs {deployed}, a commit that is on no known branch here"]
-        return Plan(mode, deploy_command(sha, self.env) if mode in ("push", "rollback") else None, deployed, notes)
+        notes = lost(sha, deployed, mode) if deployed is not None and mode in ("rollback", "foreign") else []
+        return Plan(mode, deploy_command(sha, self.env) if mode != "none" else None, deployed, notes)
 
     def headers(self) -> dict[str, str]:
         return {}  # both sites are public

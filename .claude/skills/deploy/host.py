@@ -20,10 +20,10 @@ class Status:
 @dataclass(frozen=True)
 class Plan:
     """How to deploy a commit. none: the host has it and runs it. push: deploy it as it is. rollback: the deploy
-    replaces later or other commits (they are in `notes`); on production, ask the user first. foreign: the host has
-    commits that exist nowhere else (in `notes`); never overwrite them."""
+    replaces later or other commits (they are in `notes`); on production, ask the user first. foreign: the same, but
+    the host has a commit that is on no branch here (`notes` say whether it is still in this clone's history)."""
     mode: Mode
-    command: str | None  # the exact command that deploys the commit, for push and rollback
+    command: str | None  # the exact command that deploys the commit, for every mode but none
     deployed: str | None  # the commit the host was last given
     notes: list[str] = field(default_factory=list)
 

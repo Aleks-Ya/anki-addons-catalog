@@ -8,8 +8,10 @@ runs, and a `push:` line:
 - rollback: the deploy replaces commits the host has, but they are known here (on production: on main or
   origin/main; on staging: on any local or origin branch, since staging can run a feature branch). The commits the
   host would lose follow.
-- foreign: the host has commits that exist nowhere else (e.g. a deploy from another clone); never overwrite them.
-For push and rollback, a `command:` line gives the exact command to run.
+- foreign: like rollback, but the host has a commit that is on no branch here. The notes say whether it is still in
+  this clone's history (rewritten by an amend or a rebase: the commits the host would lose follow) or unknown here
+  (deployed from another clone, whose changes may exist only there).
+For every mode but none, a `command:` line gives the exact command to run.
 """
 import sys
 

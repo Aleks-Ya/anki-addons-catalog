@@ -114,6 +114,42 @@ def test_known_unknown_commit() -> None:
     assert not history.known("f" * 40, any_branch=False)
 
 
+def test_lost_unknown_commit() -> None:
+    notes = history.lost(TARGET, "f" * 40, "foreign")
+    assert len(notes) == 1 and "unknown here" in notes[0]
+
+
+@pytest.mark.parametrize(("mode", "log", "expected"), [
+    ("rollback", "", ["the app would lose no change: the target has the changes of every commit it replaces"]),
+    ("rollback", "c1 One\nc2 Two", ["the app would lose:", "c1 One", "c2 Two"]),
+    ("foreign", "c1 One", [(f"the app runs {PREVIOUS[:7]}, a commit that is on no branch here, only in this clone's "
+                            "history (e.g. rewritten by an amend or a rebase)"), "the app would lose:", "c1 One"]),
+])
+def test_lost(monkeypatch: pytest.MonkeyPatch, mode: str, log: str, expected: list[str]) -> None:
+    monkeypatch.setattr(history, "ref_sha", lambda ref: ref)
+    monkeypatch.setattr(history, "git", lambda *args: log)
+    assert history.lost(TARGET, PREVIOUS, mode) == expected
+
+
+def test_lost_caps_the_list(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(history, "ref_sha", lambda ref: ref)
+    monkeypatch.setattr(history, "git", lambda *args: "\n".join(f"c{i} Commit" for i in range(history.MAX_LOST + 5)))
+    notes = history.lost(TARGET, PREVIOUS, "rollback")
+    assert len(notes) == history.MAX_LOST + 2 and notes[-1] == "and 5 more"
+
+
+def test_fly_plan_foreign_has_command(monkeypatch: pytest.MonkeyPatch) -> None:
+    app = flyio.FlyApp("anki-addons-catalog-staging", "staging")
+    monkeypatch.setattr(flyio.FlyApp, "machines", lambda self: [machine(tag=PREVIOUS)])
+    monkeypatch.setattr(flyio, "is_ancestor", lambda ancestor, descendant: False)
+    monkeypatch.setattr(flyio, "known", lambda sha, any_branch: False)
+    monkeypatch.setattr(flyio, "lost", lambda target, deployed, mode: [f"{mode} {deployed}"])
+    plan = app.plan(TARGET, any_branch=True)
+    assert plan.mode == "foreign"
+    assert plan.command == flyio.deploy_command(TARGET, "staging")
+    assert plan.notes == [f"foreign {PREVIOUS}"]
+
+
 class FakeHost:
     """A host that reports the given statuses in turn."""
     def __init__(self, *statuses: tuple[str, str | None]) -> None:

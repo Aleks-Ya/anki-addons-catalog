@@ -92,8 +92,11 @@ It prints the full sha of the commit (`TARGET` from here on; `Not a commit` mean
   dev commit); the script lists the commits the host would lose. On staging, continue with step 3 without asking. On
   production, show the user those commits and ask them to confirm with AskUserQuestion; continue only after they
   confirm.
-- `foreign`: the host has commits that exist nowhere else (e.g. a deploy from another clone). Stop and report the
-  commits the script lists; never overwrite them.
+- `foreign`: like `rollback`, but the host runs a commit that is on no branch here. The script says whether it is
+  still in this clone's history (rewritten by an amend or a rebase; the commits the host would lose follow) or
+  unknown here (deployed from another clone, whose changes may exist only there). Handle it like `rollback`: on
+  staging, continue with step 3 without asking; on production, show the user what the script prints and ask them to
+  confirm with AskUserQuestion.
 
 ## 3. Deploy
 
