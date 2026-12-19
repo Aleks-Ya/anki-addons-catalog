@@ -167,7 +167,8 @@ def test_alternatives_link_keeps_the_anki_version(make_client: Any, params: dict
 
 def test_alternatives_page_asks_about_the_addon(make_client: Any) -> None:
     html = make_client().get(f"/addon/{HEATMAP}/alternatives").text
-    assert "<title>Alternatives to Review Heatmap – Anki Addons Catalog</title>" in html
+    assert "<title>Review Heatmap: alternatives – Anki Addons Catalog</title>" in html
+    assert f'<h1>Alternatives to <a href="/addon/{HEATMAP}">Review Heatmap</a></h1>' in html
     assert f'data-query="Alternatives to Review Heatmap (addon {HEATMAP})"' in html and 'data-filters=""' in html
     assert '<meta name="robots" content="noindex">' in html and 'id="ai-start"' not in html
     assert f'<link rel="canonical" href="https://example.org/addon/{HEATMAP}/alternatives">' in html
@@ -228,9 +229,22 @@ def test_addon_page_works_when_author_call_fails(make_client: Any, monkeypatch: 
 
 def test_author_page_lists_addons_of_the_author(make_client: Any) -> None:
     html = make_client().get(f"/addon/{KANJI_COPY}/author").text
-    assert "Addons by the author of Stroke Order Reupload" in html
+    assert f'<h1>Addons by the author of <a href="/addon/{KANJI_COPY}">Stroke Order Reupload</a></h1>' in html
+    assert "<title>Stroke Order Reupload: addons by the same author – Anki Addons Catalog</title>" in html
     assert all(f'href="/addon/{i}"' in html for i in (KANJI, HEATMAP, KANJI_COPY))
     assert f'href="/addon/{OCCLUSION}"' not in html
+
+
+def test_github_user_page_heading_is_the_user(make_client: Any) -> None:
+    html = make_client().get("/author/alice").text
+    assert ('<h1>Addons by the GitHub user <a href="https://github.com/alice" target="_blank" rel="noopener">alice</a>'
+            '</h1>') in html
+    assert "<title>alice: addons on GitHub – Anki Addons Catalog</title>" in html
+
+
+def test_top_page_heading_has_no_label(make_client: Any) -> None:
+    html = make_client().get("/top/rating").text
+    assert "<h1>Highest rated</h1>" in html
 
 
 @pytest.mark.parametrize("addon_id", [FORK, 42])

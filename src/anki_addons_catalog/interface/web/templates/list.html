@@ -1,7 +1,9 @@
 {% extends "base.html" %}
-{% block title %}{{ title }} – Anki Addons Catalog{% endblock %}
+{% block title %}{{ tab_title or title }} – Anki Addons Catalog{% endblock %}
 {% block content %}
-<h1>{{ title }}</h1>
+<h1>{% if title_prefix %}{{ title_prefix }} {% endif %}
+  {%- if title_url %}<a href="{{ title_url }}"{% if title_new_tab %} target="_blank" rel="noopener"{% endif %}>{{ title }}</a>
+  {%- else %}{{ title }}{% endif %}</h1>
 {% if metric %}
 <nav class="tabs">
   {% for key, label in top_metrics.items() %}<a href="/top/{{ key }}" {% if key == metric %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
