@@ -222,8 +222,11 @@ def test_addon_page_explains_unrecognized_github_license(make_client: Any) -> No
     assert "NOASSERTION" not in html
 
 
-@pytest.mark.parametrize(("addon_id", "scan"), [(KANJI, "No ClamAV match"),
-                                                (FORK_OF_FORK, "ClamAV matched: PUA.Win.Packer.Upx-1")])
+CLAMAV_LINK = '<a href="https://www.clamav.net" target="_blank" rel="noopener">ClamAV</a>'
+
+
+@pytest.mark.parametrize(("addon_id", "scan"), [(KANJI, f"No {CLAMAV_LINK} match"),
+                                                (FORK_OF_FORK, f"{CLAMAV_LINK} matched: PUA.Win.Packer.Upx-1")])
 def test_addon_page_shows_virus_scan(make_client: Any, addon_id: int, scan: str) -> None:
     html = make_client().get(f"/addon/{addon_id}").text
     assert (f'<dt>Virus scan</dt><dd class="with-info">{scan} <details class="info">'
