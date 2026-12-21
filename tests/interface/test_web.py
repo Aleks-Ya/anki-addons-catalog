@@ -947,6 +947,73 @@ def test_admin_usage_rejects_wrong_credentials(make_client: Any) -> None:
     assert client.get("/admin/usage", auth=("admin", "wrong")).status_code == 401
 
 
+BROWSER = {"Accept": "text/html,application/xhtml+xml,*/*;q=0.8"}
+
+
+def test_admin_page_sends_a_browser_to_the_login_form(make_client: Any) -> None:
+    client = make_client(admin_token="secret")
+    response = client.get("/admin/questions?offset=50", headers=BROWSER, follow_redirects=False)
+    assert response.status_code == 303 and "www-authenticate" not in response.headers
+    assert response.headers["location"] == "/admin/login?next=%2Fadmin%2Fquestions%3Foffset%3D50"
+    form = client.get(response.headers["location"], headers=BROWSER)
+    assert form.status_code == 200 and '<meta name="robots" content="noindex">' in form.text
+    assert '<input type="hidden" name="next" value="/admin/questions?offset=50">' in form.text
+    assert 'autocomplete="current-password"' in form.text and "Wrong password" not in form.text
+
+
+def test_admin_login_sets_a_cookie_for_the_admin_pages(make_client: Any) -> None:
+    client = make_client(admin_token="secret")
+    response = client.post("/admin/login", data={"password": "secret", "next": "/admin/questions"},
+                           follow_redirects=False)
+    assert response.status_code == 303 and response.headers["location"] == "/admin/questions"
+    cookie = response.headers["set-cookie"]
+    assert cookie.startswith("admin_session=") and "HttpOnly" in cookie and "Path=/admin" in cookie
+    assert "SameSite=strict" in cookie
+    assert client.get("/admin/usage", headers=BROWSER).status_code == 200
+    assert client.get("/admin/status").status_code == 200  # a script with the cookie too
+
+
+def test_admin_login_rejects_a_wrong_password(make_client: Any) -> None:
+    client = make_client(admin_token="secret")
+    response = client.post("/admin/login", data={"password": "wrong", "next": "/admin/usage"})
+    assert response.status_code == 401 and "www-authenticate" not in response.headers
+    assert "set-cookie" not in response.headers and "Wrong password." in response.text
+    assert '<input type="hidden" name="next" value="/admin/usage">' in response.text
+
+
+@pytest.mark.parametrize("next_path", ["https://evil.example/", "//evil.example/admin/", "/search", "/admin/login", ""])
+def test_admin_login_goes_only_to_admin_pages(make_client: Any, next_path: str) -> None:
+    client = make_client(admin_token="secret")
+    response = client.post("/admin/login", data={"password": "secret", "next": next_path}, follow_redirects=False)
+    assert response.headers["location"] == "/admin/usage"
+
+
+@pytest.mark.parametrize("value", ["9999999999.bad", "1000000000.{sig}", "", "x"])
+def test_admin_cookie_must_be_signed_and_current(make_client: Any, value: str) -> None:
+    import hashlib
+    import hmac
+    client = make_client(admin_token="secret")
+    signature = hmac.new(b"secret", b"1000000000", hashlib.sha256).hexdigest()  # signed, but expired in 2001
+    client.cookies.set("admin_session", value.format(sig=signature), path="/admin")
+    assert client.get("/admin/usage").status_code == 401
+
+
+def test_admin_cookie_ends_with_a_new_admin_token(make_client: Any) -> None:
+    old = make_client(admin_token="old")
+    old.post("/admin/login", data={"password": "old"})
+    cookie = old.cookies.get("admin_session")
+    new = make_client(admin_token="new")
+    new.cookies.set("admin_session", cookie, path="/admin")
+    assert new.get("/admin/usage").status_code == 401
+
+
+def test_admin_login_needs_a_configured_token(make_client: Any) -> None:
+    client = make_client()
+    assert client.get("/admin/login").status_code == 404
+    assert client.post("/admin/login", data={"password": ""}).status_code == 404
+    assert client.get("/admin/usage", headers=BROWSER).status_code == 404
+
+
 def test_admin_usage_counts_searches_and_views(make_client: Any) -> None:
     client = make_client(admin_token="secret")
     client.get("/search", params={"q": "kanji"})

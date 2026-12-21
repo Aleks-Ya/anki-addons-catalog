@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block title %}Admin login – Anki Addons Catalog{% endblock %}
+{% block head %}<meta name="robots" content="noindex">{% endblock %}
+{% block content %}
+<h1>Admin login</h1>
+<form method="post" action="/admin/login">
+  <input type="hidden" name="next" value="{{ next }}">
+  <label>User name
+    <input name="username" value="admin" autocomplete="username">
+  </label>
+  <label>Password
+    <input type="password" name="password" autocomplete="current-password" required autofocus
+      {% if error %}aria-invalid="true" aria-describedby="login-error"{% endif %}>
+    {% if error %}<small id="login-error">Wrong password.</small>{% endif %}
+  </label>
+  <button type="submit">Log in</button>
+</form>
+{% endblock %}

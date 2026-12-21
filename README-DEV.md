@@ -199,7 +199,10 @@ hostname the site uses: otherwise visitors there can fake it.
 
 `/admin/usage` shows keyword searches, AI questions by outcome (answered, cached, failed, blocked), AI spend and
 page views per UTC day. It asks for a login: any user name, password `ANKI_CATALOG_ADMIN_TOKEN`; without that
-secret the page is off. With the same login, `/admin/status` returns as JSON what the app runs with: version,
+secret the page is off. In a browser, the `/admin/…` pages show a login form and keep you logged in for 30 days
+with a cookie (a new `ANKI_CATALOG_ADMIN_TOKEN` logs everyone out). They do not use the browser's Basic auth
+dialog: Firefox for Android loses the typed password there after a switch to the password manager. Scripts send the
+login as Basic auth (`curl -u`). With the same login, `/admin/status` returns as JSON what the app runs with: version,
 commit, start time, model, usage storage, the MCP server and dataset date, the number of "Catalog unavailable"
 pages since the start, and the Turnstile state with the last probe's results. The `/deploy` smoke test reads it, so
 it needs no access to a host's logs. The same login lets scripts ask the AI search without Turnstile, e.g. the

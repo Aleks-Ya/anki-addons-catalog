@@ -1,9 +1,11 @@
 import asyncio
 import hashlib
+import hmac
 import json
 import logging
 import re
 import secrets
+import time
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
@@ -13,7 +15,7 @@ from typing import Annotated, Any
 from urllib.parse import quote, urlencode
 from xml.sax.saxutils import escape
 
-from fastapi import Depends, FastAPI, Form, HTTPException, Request
+from fastapi import Depends, FastAPI, Form, HTTPException, Query, Request
 from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
@@ -76,6 +78,16 @@ SUGGESTIONS = 10
 ANKIWEB_LINK = re.compile(r"/shared/info/(\d+)")
 PROXY_HEADERS = ("x-forwarded-for", "x-real-ip", "forwarded", "cf-connecting-ip", "true-client-ip",
                  "fly-client-ip", "x-forwarded-proto")  # shown on /admin/client-ip
+ADMIN_COOKIE = "admin_session"
+ADMIN_SESSION_SECONDS = 30 * 24 * 3600
+
+
+class AdminLoginNeeded(Exception):
+    """A browser without the admin login: it gets the login form, not the browser's Basic auth dialog."""
+
+    def __init__(self, next_path: str) -> None:
+        super().__init__(next_path)
+        self.next_path = next_path
 
 
 @dataclass
@@ -130,6 +142,11 @@ def parse_addon_id(text: str) -> int | None:
 def alternatives_query(title: str, addon_id: int) -> str:
     """The AI question of the alternatives page; the same text for every visitor, so the answer cache serves it."""
     return f"Alternatives to {title} (addon {addon_id})"
+
+
+def admin_next(path: str) -> str:
+    """Where the login form goes after a correct password: an admin page of this site, never another site."""
+    return path if path.startswith("/admin/") and not path.startswith("/admin/login") else "/admin/usage"
 
 
 def _usage_row(c: dict[str, float]) -> dict[str, float]:
@@ -263,11 +280,34 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
         return bool(ctx.admin_token and credentials
                     and secrets.compare_digest(credentials.password.encode(), ctx.admin_token.encode()))
 
-    def require_admin(credentials: Annotated[HTTPBasicCredentials | None, Depends(basic_auth)]) -> None:
+    def sign_admin(payload: str) -> str:
+        """Keyed with the admin token: a new token ends every admin session."""
+        return hmac.new((ctx.admin_token or "").encode(), payload.encode(), hashlib.sha256).hexdigest()
+
+    def issue_admin_cookie(now: float | None = None) -> str:
+        payload = str(int((now or time.time()) + ADMIN_SESSION_SECONDS))
+        return f"{payload}.{sign_admin(payload)}"
+
+    def has_admin_cookie(request: Request) -> bool:
+        expires, _, signature = request.cookies.get(ADMIN_COOKIE, "").partition(".")
+        return bool(ctx.admin_token and expires.isdigit() and hmac.compare_digest(signature, sign_admin(expires))
+                    and int(expires) > time.time())
+
+    def require_admin(request: Request,
+                      credentials: Annotated[HTTPBasicCredentials | None, Depends(basic_auth)]) -> None:
+        """Basic auth for scripts, the login cookie for browsers. A browser without either gets the login form:
+        Firefox for Android loses the typed password of its Basic auth dialog after a switch to another app."""
         if not ctx.admin_token:
             raise HTTPException(404)
-        if not is_admin(credentials):
-            raise HTTPException(401, headers={"WWW-Authenticate": 'Basic realm="Anki Addons Catalog admin"'})
+        if is_admin(credentials) or has_admin_cookie(request):
+            return
+        if "text/html" in request.headers.get("accept", ""):
+            raise AdminLoginNeeded(request.url.path + (f"?{request.url.query}" if request.url.query else ""))
+        raise HTTPException(401, headers={"WWW-Authenticate": 'Basic realm="Anki Addons Catalog admin"'})
+
+    @app.exception_handler(AdminLoginNeeded)
+    async def admin_login_needed(_: Request, exc: AdminLoginNeeded) -> RedirectResponse:
+        return RedirectResponse("/admin/login?" + urlencode({"next": exc.next_path}), status_code=303)
 
     @app.exception_handler(CatalogUnavailable)
     async def catalog_unavailable(request: Request, exc: CatalogUnavailable) -> HTMLResponse:
@@ -555,6 +595,24 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
     async def about(request: Request) -> HTMLResponse:
         view("about")
         return await page(request, "about.html", question_days=ctx.usage.question_days, mcp_version=await mcp_version())
+
+    @app.get("/admin/login", response_class=HTMLResponse)
+    async def admin_login_form(request: Request, next_path: Annotated[str, Query(alias="next")] = "") -> HTMLResponse:
+        if not ctx.admin_token:
+            raise HTTPException(404)
+        return await page(request, "admin_login.html", next=admin_next(next_path), error=False)
+
+    @app.post("/admin/login", response_class=HTMLResponse)
+    async def admin_login(request: Request, password: str = Form(""),
+                          next_path: Annotated[str, Form(alias="next")] = "") -> Response:
+        if not ctx.admin_token:
+            raise HTTPException(404)
+        if not secrets.compare_digest(password.encode(), ctx.admin_token.encode()):
+            return await page(request, "admin_login.html", 401, next=admin_next(next_path), error=True)
+        response = RedirectResponse(admin_next(next_path), status_code=303)
+        response.set_cookie(ADMIN_COOKIE, issue_admin_cookie(), max_age=ADMIN_SESSION_SECONDS, path="/admin",
+                            httponly=True, secure=request.url.scheme == "https", samesite="strict")
+        return response
 
     @app.get("/admin/usage", response_class=HTMLResponse, dependencies=[Depends(require_admin)])
     async def admin_usage(request: Request) -> HTMLResponse:
