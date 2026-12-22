@@ -14,6 +14,10 @@
 }
 .hero { text-align: center; padding: 2rem 0 1rem; }
 .hero p { max-width: 42rem; margin-inline: auto; }
+/* Pico leaves wide space around the magnifier of search fields: make it narrow, so the text fits in the sidebar. */
+input:not([type=checkbox], [type=radio], [type=range], [type=file])[type=search] {
+  padding-inline-start: 2rem; background-position: center left .6rem; }
+::placeholder { font-size: .8em; }
 .searchbox { display: flex; gap: .5rem; max-width: 46rem; margin: 1rem auto; }
 /* Pico rounds a search form's ends into a pill, which turns a tall field into a blob. */
 .searchbox[role=search] > :is(textarea, button) { border-radius: 1.5rem; }
