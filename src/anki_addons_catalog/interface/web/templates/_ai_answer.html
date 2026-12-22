@@ -1,8 +1,8 @@
 <section id="ai" class="ai" data-query="{{ q }}" data-filters="{{ search_url('', filters).partition('?')[2] }}" data-site-key="{{ turnstile_site_key or '' }}">
   <h2>AI answer</h2>
   <div class="ai-progress">
-    <div id="ai-status" class="status" aria-live="polite"></div>
     <button id="ai-stop" type="button" class="secondary outline" hidden>Stop</button>
+    <div id="ai-status" class="status" aria-live="polite"></div>
   </div>
   <div id="ai-turnstile"></div>
   <div id="ai-answer" class="answer"></div>
