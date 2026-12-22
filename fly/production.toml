@@ -14,6 +14,7 @@ kill_timeout = 10
   ANKI_CATALOG_CLIENT_IP_HEADER = "fly-client-ip"
   ANKI_CATALOG_PUBLIC_URL = "https://www.anki-addons-catalog.com"
   ANKI_CATALOG_MODEL = "haiku"  # Claude Haiku 5.5 (README-DEV.md → "Change the AI model")
+  ANKI_CATALOG_EFFORT = "medium"  # Claude effort for Haiku (README-DEV.md → "Change the AI model")
 
 [http_service]
   internal_port = 7860

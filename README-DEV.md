@@ -240,7 +240,8 @@ Set `ANKI_CATALOG_MODEL` to `haiku` (Claude Haiku 5.5) or `sonnet` (Claude Sonne
 app (on Fly.io: `fly secrets set` restarts it; a setting in `fly/<env>.toml` takes effect with the next `/deploy`).
 The prices for the daily budget and the question log, and whether the server-side refusal fallback is sent, follow
 the model (`MODELS` in `config.py`). The startup log
-confirms the switch: "Claude model: claude-haiku-5-5 ($0.1/$0.5 per MTok, effort low, fallbacks off)".
+confirms the switch: "Claude model: claude-haiku-5-5 ($0.1/$0.5 per MTok, effort medium, fallbacks off)".
+`ANKI_CATALOG_EFFORT` sets the Claude effort (default `low`); production and staging run Haiku at `medium`.
 `/admin/questions` shows which model answered each question, so the cost and answers of both models can be compared.
 
 To support a new model, add it to `MODELS` with the prices from the
