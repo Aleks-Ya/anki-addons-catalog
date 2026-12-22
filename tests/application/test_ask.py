@@ -320,6 +320,22 @@ def test_referenced_ids_in_order_without_duplicates() -> None:
     assert referenced_ids(text) == [OCCLUSION, KANJI]
 
 
+def test_referenced_ids_skip_author_pages() -> None:
+    text = (f"[alice](/addon/{KANJI}/author) wrote [B](/addon/{OCCLUSION}), [C](/addon/{HEATMAP}#versions) "
+            f"and [D](/addon/{FORK}?anki=25.02)")
+    assert referenced_ids(text) == [OCCLUSION, HEATMAP, FORK]
+
+
+async def test_author_links_add_no_cards(catalog: McpCatalog) -> None:
+    llm = FakeLlm([answer(f"[alice](/addon/{KANJI}/author) has the most addons.")])
+    events = await collect(service(catalog, llm), "most addons")
+    assert next(e.data for e in events if e.type == "addons") == []
+
+
+def test_prompt_asks_to_link_authors() -> None:
+    assert "exactly like [shigeyukey](/addon/8280891/author), with the id of any addon of that author" in SYSTEM_PROMPT
+
+
 def test_normalize_query() -> None:
     assert normalize_query("  a \n b  ") == "a b"
 

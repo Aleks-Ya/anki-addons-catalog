@@ -61,7 +61,10 @@ one repo.
 most common, call group_addons (by=author, license, ai_tag, ...; metric=addons, likes, stars, rating or \
 recently_updated) instead of comparing a few addons that you found. top_authors ranks authors and also counts their \
 shared decks. AnkiWeb shows no author names: author_name is the GitHub accounts of the author's addons, or \
-'author of <their most liked addon>'.
+'author of <their most liked addon>'. Link an author's name to the page of the author's addons, exactly like \
+[shigeyukey](/addon/8280891/author), with the id of any addon of that author from the tool results (addon_ids of \
+top_authors, the examples of a group_addons by=author group, or an addon card with that author_name). Never invent \
+the id.
 - Call independent tools in parallel. Stop searching once you can answer well; a few tool rounds are usually enough.
 
 How to answer:
@@ -92,7 +95,7 @@ answers questions about Anki addons.
 
 FINAL_ROUND_NOTE = "You have used all tool rounds. Answer now with the information you already have."
 MAX_TOOL_RESULT_CHARS = 30000
-_ADDON_LINK = re.compile(r"/addon/(\d+)|ankiweb\.net/shared/info/(\d+)")
+_ADDON_LINK = re.compile(r"/addon/(\d+)(?![\d/])|ankiweb\.net/shared/info/(\d+)")  # not /addon/<id>/author
 _SPACES = re.compile(r"\s+")
 FILTERED_TOOLS = {"search_addons", "filter_addons", "group_addons"}
 THIN_CARD_TOOLS = {"compare_forks"}  # its members look like cards but lack the summary, tags and update date
