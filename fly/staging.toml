@@ -15,6 +15,7 @@ kill_timeout = 10
   ANKI_CATALOG_PUBLIC_URL = "https://anki-addons-catalog-staging.fly.dev"
   ANKI_CATALOG_NOINDEX = "true"
   ANKI_CATALOG_DAILY_BUDGET_USD = "1"
+  ANKI_CATALOG_MODEL = "haiku"  # Claude Haiku 5.5 (README-DEV.md → "Change the AI model")
 
 [http_service]
   internal_port = 7860
