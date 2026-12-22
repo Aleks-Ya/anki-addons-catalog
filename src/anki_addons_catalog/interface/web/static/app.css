@@ -24,6 +24,10 @@ input:not([type=checkbox], [type=radio], [type=range], [type=file])[type=search]
 .searchbox { display: flex; gap: .5rem; max-width: 46rem; margin: 1rem auto; }
 /* Pico rounds a search form's ends into a pill, which turns a tall field into a blob. */
 .searchbox[role=search] > :is(textarea, button) { border-radius: 1.5rem; }
+/* Pico rings the whole search form when its button has focus, which a tap gives: ring only the button, and only
+   for the keyboard. */
+.searchbox[role=search] { box-shadow: none; }
+.searchbox[role=search] button:focus-visible { box-shadow: 0 0 0 var(--pico-outline-width) var(--pico-primary-focus); }
 .searchbox textarea { flex: 1; margin-bottom: 0; resize: none; overflow-y: auto; max-height: 40vh; }
 .searchbox button { flex: none; width: auto; margin-bottom: 0; align-self: flex-end; }
 .examples { font-size: .9rem; }
