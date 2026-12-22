@@ -69,7 +69,7 @@ def sse_events(text: str) -> list[tuple[str, Any]]:
 
 
 @pytest.mark.parametrize("path", ["/", "/search?q=kanji", f"/addon/{KANJI}", f"/addon/{OCCLUSION}?anki=25.02",
-                                  "/top/rating", "/top/recently_updated", "/author/alice", f"/addon/{KANJI}/author", f"/addon/{KANJI}/repository", "/stats", "/changes",
+                                  "/top/rating", "/top/recently_updated", "/authors", "/authors/likes", "/author/alice", f"/addon/{KANJI}/author", f"/addon/{KANJI}/repository", "/stats", "/changes",
                                   "/about", "/tags", "/tag/dictionary", "/tag/obsolete"])
 def test_pages_render(make_client: Any, path: str) -> None:
     response = make_client().get(path)
@@ -230,10 +230,45 @@ def test_addon_page_works_when_author_call_fails(make_client: Any, monkeypatch: 
 
 def test_author_page_lists_addons_of_the_author(make_client: Any) -> None:
     html = make_client().get(f"/addon/{KANJI_COPY}/author").text
-    assert f'<h1>Addons by the author of <a href="/addon/{KANJI_COPY}">Stroke Order Reupload</a></h1>' in html
-    assert "<title>Stroke Order Reupload: addons by the same author – Anki Addons Catalog</title>" in html
+    assert "<h1>Addons by alice</h1>" in html
+    assert "<title>alice: addons on AnkiWeb – Anki Addons Catalog</title>" in html
+    assert "names the author by the GitHub accounts of their addons" in html
     assert all(f'href="/addon/{i}"' in html for i in (KANJI, HEATMAP, KANJI_COPY))
     assert f'href="/addon/{OCCLUSION}"' not in html
+
+
+def test_author_page_without_github_names_the_addon(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{FORK_OF_FORK}/author").text
+    assert f'<h1>Addons by the author of <a href="/addon/{FORK_OF_FORK}">Heatmap Plus</a></h1>' in html
+    assert "<title>Heatmap Plus: addons by the same author – Anki Addons Catalog</title>" in html
+
+
+@pytest.mark.parametrize(("addon_id", "name"), [(KANJI, "alice"), (FORK_OF_FORK, "author of Heatmap Plus")])
+def test_addon_page_shows_author_name(make_client: Any, addon_id: int, name: str) -> None:
+    html = make_client().get(f"/addon/{addon_id}").text
+    assert f'<dt>Name</dt><dd class="with-info">{name} <details class="info">' in html
+    assert "AnkiWeb shows no author names. The catalog names an author by the GitHub accounts" in html
+
+
+def test_top_authors_page(make_client: Any) -> None:
+    html = make_client().get("/authors").text
+    assert "<h1>Top authors</h1>" in html and 'href="/authors"' in html  # the nav link
+    assert '<a href="/authors/addons" aria-current="page">Most addons</a>' in html
+    assert f'<a href="/addon/{KANJI}/author">alice</a>' in html
+    assert f'<a href="/addon/{FORK_OF_FORK}/author">author of Heatmap Plus</a>' in html
+    assert html.index(">alice</a>") < html.index(">bob</a>")  # 3 addons before 1
+    assert '<td class="num">197 / 5</td>' in html and '<td class="num">4</td>' in html  # likes, shared items
+
+
+def test_top_authors_page_by_likes(make_client: Any) -> None:
+    html = make_client().get("/authors/likes").text
+    assert '<a href="/authors/likes" aria-current="page">Most liked</a>' in html
+    assert html.index(">bob</a>") < html.index(">alice</a>")  # 298 likes before 197
+
+
+def test_top_authors_page_unknown_metric_is_404(make_client: Any) -> None:
+    response = make_client().get("/authors/stars")
+    assert response.status_code == 404 and "Unknown list: stars" in response.text
 
 
 def test_github_user_page_heading_is_the_user(make_client: Any) -> None:
@@ -280,7 +315,7 @@ def test_addon_page_without_repo_creation_date_has_no_row(make_client: Any) -> N
 @pytest.mark.parametrize(("addon_id", "license_text"), [
     (KANJI, "MIT <small>(from the license file in the package)</small>"),
     (OCCLUSION, "GPL-3.0 <small>(from the README)</small>"),
-    (HEATMAP, "Not found <small>(this does not mean that the addon has no license)</small>"),
+    (HEATMAP, "AGPL-3.0 <small>(assumed from the AnkiWeb terms, because no license was found)</small>"),
 ])
 def test_addon_page_shows_license_with_source(make_client: Any, addon_id: int, license_text: str) -> None:
     assert f"<dt>License</dt><dd>{license_text}</dd>" in make_client().get(f"/addon/{addon_id}").text
@@ -656,6 +691,12 @@ def test_stats_has_ai_tags(make_client: Any) -> None:
     assert 'href="/tags"' in html
 
 
+def test_stats_has_license_sources(make_client: Any) -> None:
+    html = make_client().get("/stats").text
+    assert "License source" in html
+    assert "<td>Assumed from the AnkiWeb terms</td>" in html and "<td>License file in the package</td>" in html
+
+
 def test_stats_has_github_and_package_languages(make_client: Any) -> None:
     html = make_client().get("/stats").text
     assert "Language on GitHub" in html
@@ -668,6 +709,7 @@ def test_sitemap_and_robots(make_client: Any) -> None:
     assert f"<loc>https://example.org/addon/{KANJI}</loc>" in sitemap
     assert "<loc>https://example.org/tags</loc>" in sitemap
     assert "<loc>https://example.org/tag/dictionary</loc>" in sitemap
+    assert "<loc>https://example.org/authors/likes</loc>" in sitemap
     robots = client.get("/robots.txt").text
     assert "Sitemap: https://example.org/sitemap.xml" in robots
     assert "Disallow: /admin/" in robots and "Disallow: /addon/*/alternatives" in robots

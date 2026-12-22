@@ -4,7 +4,7 @@ from typing import Any
 from anki_addons_mcp.adapters.memory.repository import InMemoryAddonRepository
 from anki_addons_mcp.application.services import build_services
 from anki_addons_mcp.domain.compatibility import to_point
-from anki_addons_mcp.domain.models import AddonDetails, AddonPackage, AnkiRelease, SnapshotInfo, Tag
+from anki_addons_mcp.domain.models import AddonDetails, AddonPackage, AnkiRelease, AuthorSummary, SnapshotInfo, Tag
 from anki_addons_mcp.interface.mcp.server import build_server
 from mcp.server.mcpserver import MCPServer
 
@@ -26,6 +26,8 @@ TAGS = [
     Tag(name="obsolete", group="status", description="Built into Anki now, or no longer working"),
     Tag(name="paid", group="status", description="Patreon-only, Pro tiers, subscriptions"),
 ]
+# The dataset version each snapshot was built with: OLD before the assumed license and the authors table.
+DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.3"}
 ANKI_VERSIONS = [AnkiRelease(version="25.09.2", point_version=250902), AnkiRelease(version="25.09", point_version=250900),
                  AnkiRelease(version="2.1.66", point_version=66)]
 
@@ -40,8 +42,11 @@ def _addon(addon_id: int, title: str, *, likes: int, dislikes: int, update_date:
            license: tuple[str, str] | None = None, clamav: list[str] | None = None,
            ai_tooling: list[str] | None = None, ai_declaration: list[str] | None = None,
            repo_created: str | None = "2019-05-01T08:00:00", author: tuple[int, int] | None = None,
-           contact: str | None = None) -> AddonDetails:
-    """`author` is (author id, the author's addon count)."""
+           contact: str | None = None, assumed_license: bool = True) -> AddonDetails:
+    """`author` is (author id, the author's addon count). Without a license, dataset 2.2+ assumes the AnkiWeb terms'
+    AGPL-3.0 (`assumed_license`); older snapshots have none."""
+    if license is None and assumed_license:
+        license = ("AGPL-3.0", "ankiweb_terms")
     record: dict[str, Any] = {
         "id": addon_id,
         "anki_web": {
@@ -109,7 +114,7 @@ def latest_addons() -> list[AddonDetails]:
         _addon(FORK_OF_FORK, "Heatmap Plus", likes=3, dislikes=0, update_date="2025-03-01", anki_version="2.1.50~",
                summary="Review heatmap with more colors.", description="Heatmap Revived with color themes.",
                tags=["statistics", "ai"], forked_from={"id": FORK, "evidence": "ai"}, languages=["Python"],
-               clamav=["PUA.Win.Packer.Upx-1"]),
+               clamav=["PUA.Win.Packer.Upx-1"], author=(FORK_OF_FORK, 1)),
         _addon(KANJI_COPY, "Stroke Order Reupload", likes=1, dislikes=1, update_date="2026-08-21",
                anki_version="25.02~", summary="Shows stroke order.", description="Stroke order.", tags=["dictionary"],
                user="alice", repo="kanji-helper", stars=50, duplicate_of={"id": KANJI, "evidence": "same_package"},
@@ -133,12 +138,37 @@ def latest_packages() -> dict[int, list[AddonPackage]]:
             OCCLUSION: [_package(OCCLUSION, "2.1.66", 500_000, url=False)]}
 
 
+def old_addons() -> list[AddonDetails]:
+    """Built before dataset 2.2: no license is assumed."""
+    return [a.model_copy(update={"license": None}) if a.license and a.license.source == "ankiweb_terms" else a
+            for a in latest_addons()[1:]]
+
+
+def authors_of(addons: list[AddonDetails]) -> list[AuthorSummary]:
+    """The authors table as the dataset derives it from the author groups: most addons first."""
+    groups: dict[int, list[AddonDetails]] = {}
+    for a in addons:
+        if a.author:
+            groups.setdefault(a.author.id, []).append(a)
+    rows = []
+    for author_id, group in groups.items():
+        updates = [a.anki_web.update_date for a in group if a.anki_web.update_date]
+        rows.append(AuthorSummary(
+            id=author_id, addon_count=len(group), addon_ids=sorted(a.id for a in group),
+            forked_addon_count=sum(1 for a in group if a.forked_from), shared_item_count=len(group) + 1,
+            likes=sum(a.anki_web.likes for a in group), dislikes=sum(a.anki_web.dislikes for a in group),
+            first_update=min(updates, default=None), last_update=max(updates, default=None)))
+    return sorted(rows, key=lambda r: (-r.addon_count, r.id))
+
+
 def mcp_server() -> MCPServer:
-    snapshots = {OLD: latest_addons()[1:], LATEST: latest_addons()}
-    infos = {d: SnapshotInfo(date=d, latest=d == LATEST, report_generation_date=LATEST_CREATED if d == LATEST else None)
+    snapshots = {OLD: old_addons(), LATEST: latest_addons()}
+    infos = {d: SnapshotInfo(date=d, latest=d == LATEST, report_generation_date=LATEST_CREATED if d == LATEST else None,
+                             dataset_version=DATASET_VERSIONS[d])
              for d in snapshots}
     tags = {d: TAGS for d in snapshots}
     anki_versions = {LATEST: ANKI_VERSIONS}  # OLD predates the list
     return build_server(build_services(InMemoryAddonRepository(snapshots, infos, tags=tags,
                                                                anki_versions=anki_versions,
-                                                               packages={LATEST: latest_packages()})))
+                                                               packages={LATEST: latest_packages()},
+                                                               authors={LATEST: authors_of(latest_addons())})))

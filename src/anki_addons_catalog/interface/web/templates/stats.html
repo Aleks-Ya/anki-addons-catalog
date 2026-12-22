@@ -3,6 +3,9 @@
 {% block content %}
 {% set agg = stats.aggregation %}
 {% set titles = {"ai_tag": "AI tag", "primary_language": "Language on GitHub", "package_language": "Language in the package"} %}
+{% set value_labels = {"license_source": {"package_file": "License file in the package", "github": "GitHub repository",
+                                          "package_header": "Headers of the Python files", "readme": "README",
+                                          "description": "AnkiWeb description", "ankiweb_terms": "Assumed from the AnkiWeb terms"}} %}
 <h1>Anki addon statistics</h1>
 <p>Snapshot of {{ stats.snapshot }}.</p>
 <div class="grid kpis">
@@ -18,7 +21,7 @@
     {% set total = g.counts.values() | sum %}
     <table class="bars"><tbody>
     {% for value, count in g.counts.items() %}
-      <tr><td>{{ value }}</td><td class="num">{{ count }}</td>
+      <tr><td>{{ (value_labels[g.field] or {}).get(value, value) }}</td><td class="num">{{ count }}</td>
         <td class="bar"><span style="width: {{ (100 * count / total) | round(1) if total else 0 }}%"></span></td></tr>
     {% endfor %}
     </tbody></table>

@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% block title %}Top authors: {{ author_metrics[metric] | lower }} – Anki Addons Catalog{% endblock %}
+{% block content %}
+<h1>Top authors</h1>
+<nav class="tabs">
+  {% for key, label in author_metrics.items() %}<a href="/authors/{{ key }}" {% if key == metric %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
+</nav>
+<p>The top 50 AnkiWeb authors. AnkiWeb shows no author names. The catalog finds the addons of one author from the lists
+  of other addons on their AnkiWeb pages, and names the author by the GitHub accounts of their addons, or by their most
+  liked addon.</p>
+{% if authors %}
+<div class="overflow-auto">
+<table class="authors"><thead><tr>
+  <th>Author</th><th class="num">Addons</th><th class="num" title="Addons and shared decks on AnkiWeb">Shared items</th>
+  <th class="num">👍 / 👎</th><th class="num" title="Lower bound of the share of likes among votes">Approval</th><th>Last update</th>
+</tr></thead><tbody>
+{% for au in authors %}
+  <tr>
+    <td>{% if au.addon_ids %}<a href="/addon/{{ au.addon_ids[0] }}/author">{{ au.name or "Unknown author" }}</a>{% else %}{{ au.name or "Unknown author" }}{% endif %}</td>
+    <td class="num">{{ au.addon_count }}</td>
+    <td class="num">{{ au.shared_item_count }}</td>
+    <td class="num">{{ au.likes | compact }} / {{ au.dislikes | compact }}</td>
+    <td class="num">{{ (au.approval * 100) | round | int }}%</td>
+    <td>{{ au.last_update or "unknown" }}</td>
+  </tr>
+{% endfor %}
+</tbody></table>
+</div>
+{% else %}
+<p>No author data for this snapshot.</p>
+{% endif %}
+{% endblock %}

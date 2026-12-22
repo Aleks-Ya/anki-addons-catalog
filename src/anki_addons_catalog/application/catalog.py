@@ -10,10 +10,14 @@ TOP_METRICS = {
     "rating": "Highest rated", "likes": "Most liked", "stars": "Most GitHub stars",
     "forum_posts": "Most discussed on the Anki Forum", "recently_updated": "Recently updated",
 }
+AUTHOR_METRICS = {
+    "addons": "Most addons", "likes": "Most liked", "rating": "Best approval", "shared_items": "Most shared items",
+    "recently_updated": "Recently updated",
+}
 MIN_TITLE_CHARS = 2  # shorter text matches too many titles to help
 NONE_GROUP = "(none)"  # get_statistics' group of addons without a value
-STAT_GROUPS = ["license", "primary_language", "package_language", "description_language", "anki_version", "update_year", "ai_tag"]
-__all__ = ["OBSOLETE_TAG", "TOP_METRICS", "CatalogService"]
+STAT_GROUPS = ["license", "license_source", "primary_language", "package_language", "description_language", "anki_version", "update_year", "ai_tag"]
+__all__ = ["AUTHOR_METRICS", "OBSOLETE_TAG", "TOP_METRICS", "CatalogService"]
 
 
 class CatalogService:
@@ -53,6 +57,11 @@ class CatalogService:
     async def top(self, metric: str = "rating", limit: int = 10) -> dict[str, Any]:
         page: dict[str, Any] = await self.call("top_addons", metric=metric, limit=limit)
         return page
+
+    async def top_authors(self, metric: str = "addons", limit: int = 50) -> list[dict[str, Any]]:
+        """AnkiWeb authors ranked by a metric of AUTHOR_METRICS; empty for a snapshot without author data."""
+        authors: list[dict[str, Any]] = await self.call("top_authors", metric=metric, limit=limit)
+        return authors
 
     async def addon(self, addon_id: int) -> dict[str, Any]:
         details: dict[str, Any] = await self.call("get_addon", addon_id=addon_id, include=["links"])

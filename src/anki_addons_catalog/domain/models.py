@@ -71,6 +71,7 @@ class AuthorSummary:
     """The Author box of an addon page. AnkiWeb publishes no authors: the dataset groups addons through the "other
     items" lists of their AnkiWeb pages. `addon_count` is None without author data (old snapshots, or a failed call)."""
     addon_count: int | None = None
+    name: str | None = None  # the MCP's display name: the GitHub accounts of the addons, else "author of <addon>"
     best: AddonCard | None = None  # the author's best rated addon, maybe the addon itself
     votes: int = 0
     likes: int = 0
@@ -99,7 +100,7 @@ class AuthorSummary:
         users = list(dict.fromkeys(c.github_user for c in cards if c.github_user))
         if own_user and own_user not in users:
             users.insert(0, own_user)
-        return cls(addon_count=author["addon_count"], best=cards[0] if cards else None,
+        return cls(addon_count=author["addon_count"], name=author.get("name"), best=cards[0] if cards else None,
                    votes=sum(c.rating for c in cards), likes=sum(c.likes for c in cards),
                    dislikes=sum(c.dislikes for c in cards),
                    last_update=max((c.update_date for c in cards if c.update_date), default=None),
@@ -252,7 +253,7 @@ class SearchFilters(BaseModel):
         return ", ".join(labels if self.show_obsolete else ["obsolete hidden", *labels])
 
     def tool_args(self, today: date) -> dict[str, Any]:
-        """Arguments of the search_addons and filter_addons MCP tools."""
+        """Arguments of the search_addons, filter_addons and group_addons MCP tools."""
         args: dict[str, Any] = {}
         if self.anki:
             args["compatible_with_anki"] = self.anki

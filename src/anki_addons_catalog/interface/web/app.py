@@ -31,7 +31,7 @@ from fastapi.templating import Jinja2Templates
 from anki_addons_catalog import __version__
 from anki_addons_catalog.application import usage as u
 from anki_addons_catalog.application.ask import AskService, BudgetExhausted, budget_message
-from anki_addons_catalog.application.catalog import OBSOLETE_TAG, TOP_METRICS, CatalogService
+from anki_addons_catalog.application.catalog import AUTHOR_METRICS, OBSOLETE_TAG, TOP_METRICS, CatalogService
 from anki_addons_catalog.application.limits import RateLimiter
 from anki_addons_catalog.application.usage import UsageStats
 from anki_addons_catalog.domain.errors import CatalogUnavailable, ToolFailed
@@ -517,6 +517,14 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
             return await page(request, "error.html", 404, title="Not found",
                               message=f"The catalog has no author data for addon {addon_id}.")
         cards = await ctx.catalog.author_addons(addon_id)
+        author = details["author"]
+        if author.get("github_users") and author.get("name"):
+            name = author["name"]
+            return await page(request, "list.html", title_prefix="Addons by", title=name,
+                              tab_title=f"{name}: addons on AnkiWeb",
+                              subtitle="AnkiWeb shows no author names. The catalog finds the addons of one author from "
+                                       "the lists of other addons on their AnkiWeb pages, and names the author by the "
+                                       "GitHub accounts of their addons.", cards=cards)
         title = details["anki_web"]["title"]
         return await page(request, "list.html", title_prefix="Addons by the author of", title=title,
                           title_url=f"/addon/{addon_id}", tab_title=f"{title}: addons by the same author",
@@ -562,6 +570,15 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
         result = await ctx.catalog.top(metric, 50)
         return await page(request, "list.html", title=TOP_METRICS[metric], subtitle="Top 50 addons.",
                     cards=result["items"], metric=metric)
+
+    @app.get("/authors", response_class=HTMLResponse)
+    @app.get("/authors/{metric}", response_class=HTMLResponse)
+    async def authors(request: Request, metric: str = "addons") -> HTMLResponse:
+        if metric not in AUTHOR_METRICS:
+            return await page(request, "error.html", 404, title="Not found", message=f"Unknown list: {metric}")
+        view("authors")
+        return await page(request, "authors.html", authors=await ctx.catalog.top_authors(metric, 50), metric=metric,
+                          author_metrics=AUTHOR_METRICS)
 
     @app.get("/tags", response_class=HTMLResponse)
     async def tags(request: Request) -> HTMLResponse:
@@ -675,7 +692,8 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
     @app.get("/sitemap.xml")
     async def sitemap() -> Response:
-        paths = ["/", "/stats", "/changes", "/about", "/tags", *(f"/top/{m}" for m in TOP_METRICS)]
+        paths = ["/", "/stats", "/changes", "/about", "/tags", *(f"/top/{m}" for m in TOP_METRICS),
+                 *(f"/authors/{m}" for m in AUTHOR_METRICS)]
         paths += [f"/tag/{quote(t['name'])}" for t in await ctx.catalog.tags()]
         paths += [f"/addon/{i}" for i in await ctx.catalog.all_addon_ids()]
         urls = "".join(f"<url><loc>{escape(ctx.public_url + p)}</loc></url>" for p in paths)

@@ -48,6 +48,7 @@ class Settings(BaseSettings):
         "get_addon_reviews", "get_addon_packages",
         "check_compatibility", "assess_maintenance", "compare_forks", "find_similar_addons", "list_addons_by_author",
         "get_addon_history", "diff_snapshots", "get_statistics", "top_addons", "list_tags", "list_anki_versions", "list_snapshots",
+        "group_addons", "top_authors",
     ]
 
     anthropic_api_key: SecretStr | None = Field(

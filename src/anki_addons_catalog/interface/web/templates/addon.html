@@ -37,7 +37,8 @@
       <dt>Anki versions</dt><dd>{{ w.anki_version or "unknown" }}</dd>
       {% set license_sources = {"package_file": "from the license file in the package", "github": "from the GitHub repository",
                                 "package_header": "from the headers of the Python files", "readme": "from the README",
-                                "description": "from the AnkiWeb description"} %}
+                                "description": "from the AnkiWeb description",
+                                "ankiweb_terms": "assumed from the AnkiWeb terms, because no license was found"} %}
       <dt>License</dt><dd>{% if a.license %}{{ a.license.spdx_id }}{% if a.license.source in license_sources %} <small>({{ license_sources[a.license.source] }})</small>{% endif %}
         {%- else %}Not found <small>(this does not mean that the addon has no license)</small>{% endif %}</dd>
       {% if newest_package %}<dt>Package</dt><dd class="with-info"><a href="{{ newest_package.download_url }}" rel="noopener" title="{{ newest_package.file_name }}">Download</a>
@@ -78,6 +79,8 @@
     {% if author.addon_count is none %}<p>No author data.</p>{% endif %}
     {% if author.addon_count is not none or author.github_users or author.contact_url %}
     <dl>
+      {% if author.name %}<dt>Name</dt><dd class="with-info">{{ author.name }} {% call info("About author names") -%}
+        <p>AnkiWeb shows no author names. The catalog names an author by the GitHub accounts of their addons, or by their most liked addon.</p>{% endcall %}</dd>{% endif %}
       {% if author.addon_count is not none %}<dt>Addons on AnkiWeb</dt><dd>
         {%- if author.addon_count > 1 %}{{ author.addon_count }} · <a href="/addon/{{ a.id }}/author">see all →</a>
         {%- else %}1 (only this addon){% endif %}</dd>{% endif %}

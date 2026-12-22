@@ -8,6 +8,7 @@ from anki_addons_catalog.adapters.mcp.catalog import McpCatalog
 from anki_addons_catalog.application import usage as u
 from anki_addons_catalog.application.ask import (
     FINAL_ROUND_NOTE,
+    SYSTEM_PROMPT,
     AskService,
     BudgetExhausted,
     _tool_status,
@@ -331,13 +332,29 @@ async def test_visitor_filters_narrow_the_model_searches(catalog: McpCatalog) ->
     filters = SearchFilters(anki="25.02", min_rating=200)
     await collect(service(catalog, llm, usage=usage), "image", filters)
     assert llm.requests[0][0]["content"] == (
-        "(Dataset snapshot: 2026-09-01.)\n\n(Visitor filters, applied to every search_addons and filter_addons "
-        "call: obsolete hidden, Anki 25.02, ≥ 200 votes.)\n\nSearch query: image")
+        "(Dataset snapshot: 2026-09-01.)\n\n(Visitor filters, applied to every search_addons, filter_addons and "
+        "group_addons call: obsolete hidden, Anki 25.02, ≥ 200 votes.)\n\nSearch query: image")
     search, details = llm.requests[1][-1]["content"]
     assert '"total":0' in search["content"].replace(" ", "")  # Kanji Helper is rated 120
     assert not details["is_error"]
     (q,) = usage.iter_questions()
     assert q["filters"] == "anki=25.02&rating=200"
+
+
+async def test_visitor_filters_narrow_group_addons(catalog: McpCatalog) -> None:
+    llm = FakeLlm([tools(ToolCall("t1", "group_addons", {"by": "author"})), answer("Done.")])
+    filters = SearchFilters(hide_forks=True)
+    await collect(service(catalog, llm, allowed_tools=["group_addons"]), "most addons", filters)
+    (result,) = llm.requests[1][-1]["content"]
+    assert not result["is_error"]
+    # forks (FORK, FORK_OF_FORK) and obsolete addons (HEATMAP) are hidden: KANJI, OCCLUSION and KANJI_COPY remain
+    assert '"matching_addons":3' in result["content"].replace(" ", "")
+
+
+def test_prompt_explains_catalog_questions_and_assumed_license() -> None:
+    assert "call group_addons (by=author, license, ai_tag" in SYSTEM_PROMPT
+    assert "top_authors ranks authors" in SYSTEM_PROMPT
+    assert "license_source 'ankiweb_terms' means that no license was found" in SYSTEM_PROMPT
 
 
 async def test_cached_returns_only_cached_answers(catalog: McpCatalog) -> None:
@@ -404,3 +421,8 @@ def test_tool_status_for_forks() -> None:
     assert _tool_status(ToolCall("t", "filter_addons", {"duplicate_of": 7})) == "Looking for copies of addon 7"
     assert _tool_status(ToolCall("t", "filter_addons", {"tags": ["cloze"]})) == "Filtering the catalog"
     assert _tool_status(ToolCall("t", "compare_forks", {"addon_id": 7})) == "Comparing versions of addon 7"
+
+
+def test_tool_status_for_groups_and_authors() -> None:
+    assert _tool_status(ToolCall("t", "group_addons", {"by": "ai_tag"})) == "Grouping addons by ai tag"
+    assert _tool_status(ToolCall("t", "top_authors", {"metric": "likes"})) == "Ranking authors"
