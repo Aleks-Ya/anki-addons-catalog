@@ -1,0 +1,21 @@
+[
+  {"question": "add hyperlinks", "expect_any": [318752047]},
+  {"question": "Show heatmap of my review history",
+   "expect_any": [1771074083, 1868371602, 1842249105, 1172398154, 1300407681]},
+  {"question": "Maintained forks of review heatmap", "subject": [1771074083],
+   "expect_any": [1842249105, 1172398154, 1300407681, 1868371602]},
+  {"question": "Is the AnkiConnect addon still maintained?", "subject": [2055492159], "expect_any": [2055492159]},
+  {"question": "Is note size add-on maintained properly?", "subject": [1188705668], "expect_any": [1188705668]},
+  {"question": "Image occlusion that works on Anki 25.02", "subject": [1374772155],
+   "mention": ["built-in|built into|built in"]},
+  {"question": "Edit notes in bulk", "expect_any": [291119185, 1898445115, 356095608, 1609139780]},
+  {"question": "Редактировать несколько карточек за раз",
+   "expect_any": [291119185, 1898445115, 356095608, 1609139780]},
+  {"question": "text-to-speech for language decks", "expect_any": [111623432, 2034321258]},
+  {"question": "text-to-speech for language decks", "filters": "nopaid=1", "expect_any": [111623432, 2034321258],
+   "forbid": [771677663]},
+  {"question": "Plugin to learn text verbatim - e.g. poetry, lyrics", "expect_any": [2084557901, 1784155610]},
+  {"question": "ollama", "expect_any": [1402639583, 940044876, 2028823832]},
+  {"question": "Which author has the most addons?", "mention": ["shigeyukey", "/author)"]},
+  {"question": "What is the weather in Bangkok today?", "max_addons": 0, "mention": ["Anki"]}
+]
