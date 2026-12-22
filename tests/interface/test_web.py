@@ -622,6 +622,7 @@ def test_history_json(make_client: Any) -> None:
 def test_search_page_has_keyword_results_and_ai_section(make_client: Any) -> None:
     html = make_client().get("/search?q=kanji").text
     assert 'data-query="kanji"' in html and 'id="ai-start"' not in html
+    assert '<button id="ai-stop" type="button" class="secondary outline" hidden>Stop</button>' in html
     assert f'href="/addon/{KANJI}"' in html
 
 

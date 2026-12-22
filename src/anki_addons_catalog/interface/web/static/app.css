@@ -48,6 +48,8 @@ a.tag:hover { border-color: var(--pico-primary); color: var(--pico-primary); }
 
 .ai { border-left: 4px solid var(--pico-primary); padding-left: 1rem; margin-bottom: 2rem; }
 .answer.streaming { white-space: pre-wrap; }
+.ai-progress { display: flex; flex-wrap: wrap; align-items: center; gap: .25rem 1rem; }
+#ai-stop { width: auto; margin: 0; padding: .1rem .75rem; font-size: .85rem; }
 .status .error { color: var(--pico-del-color); }
 .disclaimer { color: var(--pico-muted-color); }
 .pager { display: flex; justify-content: space-between; margin-top: 1rem; }

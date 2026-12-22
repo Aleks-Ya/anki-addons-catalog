@@ -10,6 +10,7 @@
   const answer = document.getElementById("ai-answer");
   const addons = document.getElementById("ai-addons");
   const widget = document.getElementById("ai-turnstile");
+  const stop = document.getElementById("ai-stop");
 
   const setStatus = (text, busy = true) => {
     status.replaceChildren();
@@ -95,8 +96,18 @@
     const filters = root.dataset.filters ? "&" + root.dataset.filters : "";
     const cached = cachedOnly ? "&cached=1" : "";
     const source = new EventSource("/api/ask?q=" + encodeURIComponent(query) + filters + cached);
-    const finish = () => source.close();
+    const finish = () => {
+      source.close();
+      stop.hidden = true;
+    };
     const data = (event) => JSON.parse(event.data);
+
+    // Closing the stream drops the connection, so the server stops the model call. The text so far stays.
+    stop.hidden = cachedOnly;  // the free cached request is quick
+    stop.onclick = () => {
+      finish();
+      setStatus("Stopped.", false);
+    };
 
     source.addEventListener("status", (e) => setStatus(data(e) + "…"));
     source.addEventListener("text", (e) => {

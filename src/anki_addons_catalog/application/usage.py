@@ -43,7 +43,8 @@ def utc_now() -> datetime:
 class QuestionRecord:
     """One AI question: what was asked, how it ended, what it cost, and a trace of the model rounds and tool calls.
 
-    `outcome` is one of answered, cached, failed, refused, budget, unavailable, cancelled (the visitor left)."""
+    `outcome` is one of answered, cached, failed, refused, budget, unavailable, cancelled (the visitor pressed Stop
+    or left)."""
     query: str
     snapshot: str | None = None
     outcome: str = "cancelled"
