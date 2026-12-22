@@ -6,6 +6,8 @@
   if (!form) return;
   const input = form.elements.addon;
   const list = document.getElementById(input.getAttribute("aria-controls"));
+  const none = document.getElementById("f-find-none");  // the note that nothing matches
+  const MIN_TITLE_CHARS = 2;  // as in application/catalog.py: shorter words get no suggestions, on purpose
   const cache = new Map();  // typed text -> suggestions
   let timer = 0;
   let latest = "";  // the text of the newest request: an older, slower answer is dropped
@@ -27,11 +29,12 @@
 
   const close = () => {
     list.hidden = true;
+    none.hidden = true;
     input.setAttribute("aria-expanded", "false");
     setActive(-1);
   };
 
-  const show = (suggestions) => {
+  const show = (suggestions, text) => {
     list.replaceChildren(...suggestions.map(({ id, title }, i) => {
       const option = document.createElement("li");
       option.id = "f-find-option-" + i;
@@ -46,7 +49,12 @@
       return option;
     }));
     setActive(-1);
-    if (!suggestions.length) { close(); return; }
+    if (!suggestions.length) {
+      close();
+      none.hidden = !(/^\d+$/.test(text) || text.length >= MIN_TITLE_CHARS);  // could it have matched?
+      return;
+    }
+    none.hidden = true;
     list.hidden = false;
     input.setAttribute("aria-expanded", "true");
   };
@@ -56,12 +64,13 @@
     if (!cache.has(text)) {
       try {
         const response = await fetch("/api/suggest?q=" + encodeURIComponent(text));
-        cache.set(text, response.ok ? await response.json() : []);
+        if (!response.ok) return;  // the catalog failed: keep the list as it is, and try again later
+        cache.set(text, await response.json());
       } catch {
         return;  // offline: keep the list as it is
       }
     }
-    if (text === latest && document.activeElement === input) show(cache.get(text));
+    if (text === latest && document.activeElement === input) show(cache.get(text), text);
   };
 
   input.addEventListener("input", () => {
@@ -93,7 +102,7 @@
   list.addEventListener("mousedown", (e) => e.preventDefault());
   input.addEventListener("blur", close);
   input.addEventListener("focus", () => {
-    if (latest && input.value.trim() === latest && cache.has(latest)) show(cache.get(latest));
+    if (latest && input.value.trim() === latest && cache.has(latest)) show(cache.get(latest), latest);
   });
 
   form.addEventListener("submit", (e) => {

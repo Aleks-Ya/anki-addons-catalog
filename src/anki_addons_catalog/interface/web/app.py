@@ -429,11 +429,12 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
     @app.get("/api/suggest")
     async def suggest(q: str = "") -> JSONResponse:
-        """Suggestions for the "Addon ID or title" field: addons by the start of their id or by title words."""
+        """Suggestions for the "Addon ID or title" field: addons by the start of their id or by title words. 503
+        when the catalog fails, so that the page does not say that nothing matches."""
         try:
             return JSONResponse(await ctx.catalog.suggest_addons(q[:MAX_KEYWORD_CHARS], SUGGESTIONS))
         except (CatalogUnavailable, ToolFailed):
-            return JSONResponse([])  # the field still works without suggestions
+            return JSONResponse([], status_code=503)  # the field still works without suggestions
 
     @app.get("/find")
     async def find(addon: str = "") -> RedirectResponse:

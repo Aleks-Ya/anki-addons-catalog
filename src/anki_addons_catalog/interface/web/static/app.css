@@ -117,10 +117,12 @@ footer.container { margin-top: 3rem; color: var(--pico-muted-color); }
 /* Suggestions of the "Addon ID or title" field: a list below the field, over the filters. */
 .combo { position: relative; }
 .combo [role=combobox] { cursor: text; }  /* Pico gives every [aria-controls] a pointer, as if it were a button */
-.combo [role=listbox] { position: absolute; inset-inline: 0; top: 100%; z-index: 10; margin: 0; padding: .25rem 0;
-                        max-height: 20rem; overflow-y: auto; background: var(--pico-dropdown-background-color);
+.combo [role=listbox], .combo-none { position: absolute; inset-inline: 0; top: 100%; z-index: 10; margin: 0;
+                        padding: .25rem 0; max-height: 20rem; overflow-y: auto;
+                        background: var(--pico-dropdown-background-color);
                         border: var(--pico-border-width) solid var(--pico-dropdown-border-color);
                         border-radius: var(--pico-border-radius); box-shadow: var(--pico-dropdown-box-shadow); }
+.combo-none { padding: .3rem .6rem; color: var(--pico-muted-color); }  /* nothing matches what was typed */
 .combo [role=option] { margin: 0; padding: 0; list-style: none; }
 .combo [role=option] a { display: block; padding: .3rem .6rem; color: var(--pico-dropdown-color); text-decoration: none; }
 .combo [role=option] small { color: var(--pico-muted-color); }

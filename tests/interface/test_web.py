@@ -1146,6 +1146,22 @@ def test_find_suggestions(make_client: Any) -> None:
     assert client.get("/api/suggest", params={"q": "x"}).json() == []
 
 
+def test_find_field_has_hidden_note_for_no_matches(make_client: Any) -> None:
+    html = make_client().get("/search").text
+    assert '<p id="f-find-none" class="combo-none" role="status" hidden>' in html
+
+
+def test_find_suggestions_fail_with_503(make_client: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    """A failure must not look like "nothing matches" to the page."""
+    from anki_addons_catalog.domain.errors import ToolFailed
+
+    async def failing(self: Any, text: str, limit: int = 10) -> None:
+        raise ToolFailed("list_addons", "Unknown tool")
+    monkeypatch.setattr(CatalogService, "suggest_addons", failing)
+    response = make_client().get("/api/suggest", params={"q": "kanji"})
+    assert response.status_code == 503 and response.json() == []
+
+
 @pytest.mark.parametrize(("typed", "target"), [
     (str(KANJI), f"/addon/{KANJI}"),
     (f" https://ankiweb.net/shared/info/{KANJI}?x=1 ", f"/addon/{KANJI}"),
