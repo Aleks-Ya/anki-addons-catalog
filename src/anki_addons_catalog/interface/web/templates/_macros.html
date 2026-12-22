@@ -1,0 +1,3 @@
+{# Shared macros: import them with {% from "_macros.html" import info %}. #}
+{% macro info(label) %}<details class="info"><summary aria-label="{{ label }}" title="{{ label }}">ⓘ</summary>
+  <div>{{ caller() }}</div></details>{% endmacro %}

@@ -1,11 +1,10 @@
 {% extends "base.html" %}
+{% from "_macros.html" import info %}
 {% set w = a.anki_web %}{% set gh = a.github %}{% set forum = a.forum %}
 {% block title %}{{ w.title }} – Anki addon {{ a.id }}{% endblock %}
 {% block description %}{{ (a.ai.summary if a.ai and a.ai.summary else w.title) | truncate(160) }}{% endblock %}
 {% block head %}<link rel="canonical" href="{{ public_url }}/addon/{{ a.id }}">{% endblock %}
 {% block content %}
-{% macro info(label) %}<details class="info"><summary aria-label="{{ label }}" title="{{ label }}">ⓘ</summary>
-  <div>{{ caller() }}</div></details>{% endmacro %}
 {% macro download_info(addon_id) %}{% call info("About the download") %}<p>The best way to install an addon is in Anki: Tools → Add-ons → Get Add-ons…, then enter the code <code>{{ addon_id }}</code>.</p>
     <p>These files are copies from the catalog's data. They can be older than the files on AnkiWeb. The author's license applies to them.</p>
     <p>To install a downloaded file, use Tools → Add-ons → Install from file…</p>{% endcall %}{% endmacro %}
@@ -74,24 +73,7 @@
     </dl>
     {% else %}<p>No GitHub repository linked.</p>{% endif %}
   </article>
-  <article>
-    <h3>Author</h3>
-    {% if author.addon_count is none %}<p>No author data.</p>{% endif %}
-    {% if author.addon_count is not none or author.github_users or author.contact_url %}
-    <dl>
-      {% if author.name %}<dt>Name</dt><dd class="with-info">{{ author.name }} {% call info("About author names") -%}
-        <p>AnkiWeb shows no author names. The catalog names an author by the GitHub accounts of their addons, or by their most liked addon.</p>{% endcall %}</dd>{% endif %}
-      {% if author.addon_count is not none %}<dt>Addons on AnkiWeb</dt><dd>
-        {%- if author.addon_count > 1 %}{{ author.addon_count }} · <a href="/addon/{{ a.id }}/author">see all →</a>
-        {%- else %}1 (only this addon){% endif %}</dd>{% endif %}
-      {% if author.best %}{% set b = author.best %}<dt>Best rated addon</dt><dd><a href="/addon/{{ b.id }}">{{ b.title }}</a> <small>(👍 {{ b.likes }} · 👎 {{ b.dislikes }})</small></dd>{% endif %}
-      {% if author.addon_count is not none %}<dt>Votes on all addons</dt><dd>{{ author.votes }} (👍 {{ author.likes }} · 👎 {{ author.dislikes }})</dd>
-      {% if author.last_update %}<dt>Last update of any addon</dt><dd>{{ author.last_update }}</dd>{% endif %}{% endif %}
-      {% if author.github_users %}<dt>GitHub</dt><dd>{% for u in author.github_users %}<a href="/author/{{ u }}">{{ u }}</a>{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}
-      {% if author.contact_url %}<dt>Contact link</dt><dd><a href="{{ author.contact_url }}" target="_blank" rel="noopener nofollow">{{ author.contact_domain }}</a></dd>{% endif %}
-    </dl>
-    {% endif %}
-  </article>
+  {% include "_author_box.html" %}
 </div>
 
 <section>
@@ -182,4 +164,5 @@
 </section>
 {% endif %}
 {% endblock %}
-{% block scripts %}<script src="{{ url_for('static', path='addon.js').path }}?v={{ static_hash['addon.js'] }}" defer></script>{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='addon.js').path }}?v={{ static_hash['addon.js'] }}" defer></script>
+<script src="{{ url_for('static', path='info.js').path }}?v={{ static_hash['info.js'] }}" defer></script>{% endblock %}

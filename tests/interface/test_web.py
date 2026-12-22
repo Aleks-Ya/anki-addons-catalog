@@ -237,10 +237,45 @@ def test_author_page_lists_addons_of_the_author(make_client: Any) -> None:
     assert f'href="/addon/{OCCLUSION}"' not in html
 
 
+def test_author_page_shows_the_author_box(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{KANJI_COPY}/author").text
+    assert "<h3>Author</h3>" in html
+    assert '<dt>Name</dt><dd class="with-info">alice <details class="info">' in html
+    assert "<dt>Addons on AnkiWeb</dt><dd>3</dd>" in html and "see all" not in html
+    assert f'<dt>Best rated addon</dt><dd><a href="/addon/{KANJI}">Kanji Helper</a>' in html
+    assert "<dt>Votes on all addons</dt><dd>202 (👍 197 · 👎 5)</dd>" in html
+    assert '<dt>GitHub</dt><dd><a href="/author/alice">alice</a></dd>' in html
+    assert html.index("<h3>Author</h3>") < html.index('class="cards"')
+    assert "/static/info.js?v=" in html
+
+
+def test_author_page_shows_the_contact_link(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{OCCLUSION}/author").text
+    assert "<dt>Addons on AnkiWeb</dt><dd>1</dd>" in html
+    assert '<dt>Contact link</dt><dd><a href="https://www.example.org/contact"' in html
+
+
+def test_addon_page_keeps_see_all_and_loads_info_script(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{KANJI}").text
+    assert f'<a href="/addon/{KANJI}/author">see all →</a>' in html
+    assert "/static/info.js?v=" in html and "/static/addon.js?v=" in html
+
+
+def test_info_script_is_served(make_client: Any) -> None:
+    response = make_client().get("/static/info.js")
+    assert response.status_code == 200 and 'querySelectorAll("details.info")' in response.text
+
+
+def test_other_lists_have_no_author_box(make_client: Any) -> None:
+    html = make_client().get("/top/rating").text
+    assert "<h3>Author</h3>" not in html and "/static/info.js" not in html
+
+
 def test_author_page_without_github_names_the_addon(make_client: Any) -> None:
     html = make_client().get(f"/addon/{FORK_OF_FORK}/author").text
     assert f'<h1>Addons by the author of <a href="/addon/{FORK_OF_FORK}">Heatmap Plus</a></h1>' in html
     assert "<title>Heatmap Plus: addons by the same author – Anki Addons Catalog</title>" in html
+    assert '<dt>Name</dt><dd class="with-info">author of Heatmap Plus <details class="info">' in html
 
 
 @pytest.mark.parametrize(("addon_id", "name"), [(KANJI, "alice"), (FORK_OF_FORK, "author of Heatmap Plus")])

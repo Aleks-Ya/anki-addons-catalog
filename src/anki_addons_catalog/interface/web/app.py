@@ -517,6 +517,8 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
             return await page(request, "error.html", 404, title="Not found",
                               message=f"The catalog has no author data for addon {addon_id}.")
         cards = await ctx.catalog.author_addons(addon_id)
+        box: dict[str, Any] = {"a": details, "author": AuthorSummary.of(details, [AddonCard.model_validate(c) for c in cards]),
+                                "author_page": True}
         author = details["author"]
         if author.get("github_users") and author.get("name"):
             name = author["name"]
@@ -524,12 +526,12 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
                               tab_title=f"{name}: addons on AnkiWeb",
                               subtitle="AnkiWeb shows no author names. The catalog finds the addons of one author from "
                                        "the lists of other addons on their AnkiWeb pages, and names the author by the "
-                                       "GitHub accounts of their addons.", cards=cards)
+                                       "GitHub accounts of their addons.", cards=cards, **box)
         title = details["anki_web"]["title"]
         return await page(request, "list.html", title_prefix="Addons by the author of", title=title,
                           title_url=f"/addon/{addon_id}", tab_title=f"{title}: addons by the same author",
                           subtitle="AnkiWeb shows no author names. The catalog finds the addons of one author from "
-                                   "the lists of other addons on their AnkiWeb pages.", cards=cards)
+                                   "the lists of other addons on their AnkiWeb pages.", cards=cards, **box)
 
     @app.get("/addon/{addon_id}/repository", response_class=HTMLResponse)
     async def addon_repository(request: Request, addon_id: int) -> HTMLResponse:

@@ -1,0 +1,22 @@
+{# The Author box of an addon: `author` (AuthorSummary), `a` (the addon's details); `author_page` on the page
+   of the author's addons, where "see all" would link to the page itself. #}
+{% from "_macros.html" import info %}
+  <article>
+    <h3>Author</h3>
+    {% if author.addon_count is none %}<p>No author data.</p>{% endif %}
+    {% if author.addon_count is not none or author.github_users or author.contact_url %}
+    <dl>
+      {% if author.name %}<dt>Name</dt><dd class="with-info">{{ author.name }} {% call info("About author names") -%}
+        <p>AnkiWeb shows no author names. The catalog names an author by the GitHub accounts of their addons, or by their most liked addon.</p>{% endcall %}</dd>{% endif %}
+      {% if author.addon_count is not none %}<dt>Addons on AnkiWeb</dt><dd>
+        {%- if author_page %}{{ author.addon_count }}
+        {%- elif author.addon_count > 1 %}{{ author.addon_count }} · <a href="/addon/{{ a.id }}/author">see all →</a>
+        {%- else %}1 (only this addon){% endif %}</dd>{% endif %}
+      {% if author.best %}{% set b = author.best %}<dt>Best rated addon</dt><dd><a href="/addon/{{ b.id }}">{{ b.title }}</a> <small>(👍 {{ b.likes }} · 👎 {{ b.dislikes }})</small></dd>{% endif %}
+      {% if author.addon_count is not none %}<dt>Votes on all addons</dt><dd>{{ author.votes }} (👍 {{ author.likes }} · 👎 {{ author.dislikes }})</dd>
+      {% if author.last_update %}<dt>Last update of any addon</dt><dd>{{ author.last_update }}</dd>{% endif %}{% endif %}
+      {% if author.github_users %}<dt>GitHub</dt><dd>{% for u in author.github_users %}<a href="/author/{{ u }}">{{ u }}</a>{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}
+      {% if author.contact_url %}<dt>Contact link</dt><dd><a href="{{ author.contact_url }}" target="_blank" rel="noopener nofollow">{{ author.contact_domain }}</a></dd>{% endif %}
+    </dl>
+    {% endif %}
+  </article>

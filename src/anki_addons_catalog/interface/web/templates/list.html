@@ -10,5 +10,9 @@
 </nav>
 {% endif %}
 <p>{{ subtitle }}</p>
+{% if author %}<div class="grid facts">
+{% include "_author_box.html" %}
+</div>{% endif %}
 {% include "_cards.html" %}
 {% endblock %}
+{% block scripts %}{% if author %}<script src="{{ url_for('static', path='info.js').path }}?v={{ static_hash['info.js'] }}" defer></script>{% endif %}{% endblock %}
