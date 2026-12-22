@@ -2,7 +2,7 @@ from datetime import UTC, date, datetime
 
 import pytest
 
-from anki_addons_catalog.application.limits import Budget, Pricing, RateLimiter, TtlCache
+from anki_addons_catalog.application.limits import Budget, CostSplit, Pricing, RateLimiter, TtlCache
 from anki_addons_catalog.domain.models import Usage
 
 
@@ -57,6 +57,16 @@ def test_pricing() -> None:
     assert PRICING.cost(usage) == 2 + 1 + 0.2 + 1
 
 
+def test_pricing_splits_the_cost_by_kind_of_token() -> None:
+    usage = Usage(input_tokens=1_000_000, output_tokens=100_000, cache_read_input_tokens=1_000_000,
+                  cache_creation_input_tokens=400_000)
+    split = PRICING.split(usage)
+    assert split == CostSplit(input=2, output=1, cache_write=1, cache_read=0.2)
+    assert split.total == PRICING.cost(usage)
+    long = Pricing(1, 10, 0.1, 1.25, long=Pricing(5, 50, 0.5, 6.25)).split(Usage(input_tokens=200_000))
+    assert long == CostSplit(input=1)
+
+
 def test_pricing_of_long_prompts() -> None:
     pricing = Pricing(1, 10, 0.1, 1.25, long=Pricing(5, 50, 0.5, 6.25))
     assert pricing.cost(Usage(input_tokens=100_000, output_tokens=1_000_000)) == 0.1 + 10
@@ -68,7 +78,7 @@ def test_daily_budget_resets_next_day() -> None:
     day = [date(2026, 10, 1)]
     budget = Budget(1.0, -1, PRICING, today=lambda: day[0])
     assert not budget.exhausted()
-    budget.record(Usage(input_tokens=600_000))
+    assert budget.record(Usage(input_tokens=600_000)) == CostSplit(input=1.2)
     assert budget.exhausted()
     assert budget.spent_usd == 1.2
     day[0] = date(2026, 10, 2)

@@ -38,6 +38,26 @@
 </table>
 </div>
 
+{% macro usd(value) %}{% if value is none %}–{% else %}${{ "%.4f" | format(value) }}{% endif %}{% endmacro %}
+<h2>Cost per answered question</h2>
+<p>From the question log: the average cost of a question that the AI answered, in parts. Older questions have no
+  parts.</p>
+<div class="overflow-auto">
+<table class="striped">
+  <thead><tr><th>Day</th><th>Model</th><th class="num">Answered</th><th class="num">Per answer</th>
+    <th class="num">Input</th><th class="num">Output</th><th class="num">Cache write</th>
+    <th class="num">Cache read</th></tr></thead>
+  <tbody>
+  {% for r in answered %}
+    <tr><td>{{ r.day }}</td><td>{{ (r.models or "") | replace("claude-", "") | replace(",", ", ") }}</td>
+      <td class="num">{{ r.answered }}</td><td class="num">{{ usd(r.cost) }}</td>
+      <td class="num">{{ usd(r.input) }}</td><td class="num">{{ usd(r.output) }}</td>
+      <td class="num">{{ usd(r.cache_write) }}</td><td class="num">{{ usd(r.cache_read) }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+</div>
+
 <h2>Page views by page</h2>
 <table class="striped">
   <tbody>

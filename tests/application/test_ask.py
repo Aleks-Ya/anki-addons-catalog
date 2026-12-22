@@ -207,9 +207,25 @@ async def test_counts_the_cost_of_a_call_stopped_by_the_visitor(catalog: McpCata
     [q] = list(usage.iter_questions())
     assert q["outcome"] == "cancelled" and q["cost_usd"] == pytest.approx(cost)
     assert q["input_tokens"] == 100 and q["cache_write_tokens"] == 10_000
+    assert q["input_cost_usd"] == pytest.approx(100 * 2 / 1e6) and q["output_cost_usd"] == 0
+    assert q["cache_write_cost_usd"] + q["input_cost_usd"] == pytest.approx(cost) and q["cache_read_cost_usd"] == 0
     assert [step["stop"] for step in q["trace"]] == ["cancelled"]
     assert usage.today(u.AI_COST_USD) == pytest.approx(cost)
     assert ask.budget.spent_usd == pytest.approx(cost) and ask.budget.spent_month_usd == pytest.approx(cost)
+
+
+async def test_records_the_parts_of_the_cost(catalog: McpCatalog) -> None:
+    call = ToolCall("t", "search_addons", {"query": "kanji"})
+    cached = LlmTurn(assistant_content=[{"type": "text", "text": "Done."}], text="Done.", tool_calls=[],
+                     stop_reason="end_turn", usage=Usage(input_tokens=10, output_tokens=100,
+                                                         cache_read_input_tokens=5000, cache_creation_input_tokens=300))
+    usage = UsageStats()
+    await collect(service(catalog, FakeLlm([tools(call), cached]), usage=usage), "kanji")
+    [q] = list(usage.iter_questions())
+    assert q["outcome"] == "answered"
+    parts = [q["input_cost_usd"], q["output_cost_usd"], q["cache_write_cost_usd"], q["cache_read_cost_usd"]]
+    assert parts == pytest.approx([1010 * 2 / 1e6, 150 * 10 / 1e6, 300 * 2.5 / 1e6, 5000 * 0.2 / 1e6])
+    assert sum(parts) == pytest.approx(q["cost_usd"])
 
 
 async def test_refusal(catalog: McpCatalog) -> None:

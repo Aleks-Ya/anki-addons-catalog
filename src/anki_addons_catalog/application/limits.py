@@ -62,6 +62,19 @@ class RateLimiter:
 
 
 @dataclass(frozen=True)
+class CostSplit:
+    """The cost of model calls in USD by kind of token."""
+    input: float = 0.0
+    output: float = 0.0
+    cache_write: float = 0.0
+    cache_read: float = 0.0
+
+    @property
+    def total(self) -> float:
+        return self.input + self.output + self.cache_write + self.cache_read
+
+
+@dataclass(frozen=True)
 class Pricing:
     input_per_mtok: float
     output_per_mtok: float
@@ -70,14 +83,17 @@ class Pricing:
     long: "Pricing | None" = None  # prices for a prompt over `long_above_tokens` (Haiku 5.5)
     long_above_tokens: int = 100_000
 
-    def cost(self, usage: Usage) -> float:
+    def split(self, usage: Usage) -> CostSplit:
         prompt = usage.input_tokens + usage.cache_read_input_tokens + usage.cache_creation_input_tokens
         if self.long and prompt > self.long_above_tokens:
-            return self.long.cost(usage)
-        return (usage.input_tokens * self.input_per_mtok
-                + usage.output_tokens * self.output_per_mtok
-                + usage.cache_read_input_tokens * self.cache_read_per_mtok
-                + usage.cache_creation_input_tokens * self.cache_write_per_mtok) / 1_000_000
+            return self.long.split(usage)
+        return CostSplit(input=usage.input_tokens * self.input_per_mtok / 1_000_000,
+                         output=usage.output_tokens * self.output_per_mtok / 1_000_000,
+                         cache_write=usage.cache_creation_input_tokens * self.cache_write_per_mtok / 1_000_000,
+                         cache_read=usage.cache_read_input_tokens * self.cache_read_per_mtok / 1_000_000)
+
+    def cost(self, usage: Usage) -> float:
+        return self.split(usage).total
 
 
 def utc_today() -> date:
@@ -142,9 +158,9 @@ class Budget:
     def exhausted(self) -> bool:
         return self.resumes_on() is not None
 
-    def record(self, usage: Usage) -> float:
+    def record(self, usage: Usage) -> CostSplit:
         self._roll()
-        cost = self._pricing.cost(usage)
-        self._spent += cost
-        self._spent_month += cost
-        return cost
+        split = self._pricing.split(usage)
+        self._spent += split.total
+        self._spent_month += split.total
+        return split

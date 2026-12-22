@@ -26,9 +26,13 @@ MEMORY = ":memory:"
 
 _QUESTION_COLUMNS = ("asked_at", "query", "snapshot", "outcome", "rounds", "input_tokens", "output_tokens",
                      "cache_read_tokens", "cache_write_tokens", "cost_usd", "duration_ms", "answer", "addon_ids",
-                     "trace", "error", "model", "filters")
+                     "trace", "error", "model", "filters", "input_cost_usd", "output_cost_usd",
+                     "cache_write_cost_usd", "cache_read_cost_usd")
 _JSON_COLUMNS = ("addon_ids", "trace")
-_ADDED_COLUMNS = ("model", "filters")  # absent in databases from before the column
+_ADDED_COLUMNS = {  # absent in databases from before the column; their old rows get NULL
+    "model": "TEXT", "filters": "TEXT", "input_cost_usd": "REAL", "output_cost_usd": "REAL",
+    "cache_write_cost_usd": "REAL", "cache_read_cost_usd": "REAL",
+}
 
 
 def utc_now() -> datetime:
@@ -57,6 +61,10 @@ class QuestionRecord:
     error: str | None = None
     model: str | None = None
     filters: str | None = None  # the visitor's search filters as a URL query string
+    input_cost_usd: float = 0.0  # the parts of cost_usd
+    output_cost_usd: float = 0.0
+    cache_write_cost_usd: float = 0.0
+    cache_read_cost_usd: float = 0.0
 
 
 class UsageStats:
@@ -80,12 +88,13 @@ class UsageStats:
                          "query TEXT NOT NULL, snapshot TEXT, outcome TEXT NOT NULL, rounds INTEGER, "
                          "input_tokens INTEGER, output_tokens INTEGER, cache_read_tokens INTEGER, "
                          "cache_write_tokens INTEGER, cost_usd REAL, duration_ms INTEGER, answer TEXT, "
-                         "addon_ids TEXT, trace TEXT, error TEXT, model TEXT, filters TEXT)")
+                         "addon_ids TEXT, trace TEXT, error TEXT, model TEXT, filters TEXT, input_cost_usd REAL, "
+                         "output_cost_usd REAL, cache_write_cost_usd REAL, cache_read_cost_usd REAL)")
         self._db.execute("CREATE INDEX IF NOT EXISTS questions_asked_at ON questions (asked_at)")
         existing = {row[1] for row in self._db.execute("PRAGMA table_info(questions)")}
-        for column in _ADDED_COLUMNS:
+        for column, sql_type in _ADDED_COLUMNS.items():
             if column not in existing:
-                self._db.execute(f"ALTER TABLE questions ADD COLUMN {column} TEXT")
+                self._db.execute(f"ALTER TABLE questions ADD COLUMN {column} {sql_type}")
 
     @property
     def persistent(self) -> bool:
@@ -146,6 +155,17 @@ class UsageStats:
             "SELECT id, asked_at, query, outcome, rounds, input_tokens, output_tokens, cost_usd, duration_ms, model, "
             "(SELECT COUNT(*) FROM json_each(trace) AS r, json_each(r.value, '$.tools')) AS tool_calls "
             "FROM questions ORDER BY id DESC LIMIT ? OFFSET ?", (limit, offset))
+        return [self._as_dict(rows, row) for row in rows.fetchall()]
+
+    def answered_daily(self, days: int = 30) -> list[dict[str, Any]]:
+        """Per UTC day of the question log, newest first: the answered questions, their average cost and its parts
+        (None for a day with only questions from before the parts were logged), and the models that answered."""
+        rows = self._db.execute(
+            "SELECT substr(asked_at, 1, 10) AS day, COUNT(*) AS answered, AVG(cost_usd) AS cost, "
+            "AVG(input_cost_usd) AS input, AVG(output_cost_usd) AS output, "
+            "AVG(cache_write_cost_usd) AS cache_write, AVG(cache_read_cost_usd) AS cache_read, "
+            "GROUP_CONCAT(DISTINCT model) AS models "
+            "FROM questions WHERE outcome = 'answered' GROUP BY day ORDER BY day DESC LIMIT ?", (days,))
         return [self._as_dict(rows, row) for row in rows.fetchall()]
 
     def question_count(self) -> int:

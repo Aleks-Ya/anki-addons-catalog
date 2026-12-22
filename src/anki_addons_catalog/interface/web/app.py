@@ -641,6 +641,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
         views = sorted(((k.removeprefix(u.VIEW_PREFIX), v) for k, v in totals.items() if k.startswith(u.VIEW_PREFIX)),
                        key=lambda kv: -kv[1])
         return await page(request, "admin_usage.html", days=days, total=_usage_row(totals), views=views,
+                    answered=ctx.usage.answered_daily(30),
                     since=ctx.usage.first_day(), persistent=ctx.usage.persistent,
                     spent_today=ctx.usage.today(u.AI_COST_USD), daily_budget=ctx.daily_budget_usd,
                     spent_month=ctx.usage.this_month(u.AI_COST_USD), monthly_budget=ctx.monthly_budget_usd,

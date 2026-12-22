@@ -292,9 +292,14 @@ class AskService:
 
     def _charge(self, used: Usage, record: QuestionRecord) -> float:
         """Adds the cost of one model call to the budget, the usage counters and the question; returns the cost."""
-        cost = self._budget.record(used)
+        split = self._budget.record(used)
+        cost = split.total
         self._usage.add(u.AI_COST_USD, cost)
         record.cost_usd += cost
+        record.input_cost_usd += split.input
+        record.output_cost_usd += split.output
+        record.cache_write_cost_usd += split.cache_write
+        record.cache_read_cost_usd += split.cache_read
         record.input_tokens += used.input_tokens
         record.output_tokens += used.output_tokens
         record.cache_read_tokens += used.cache_read_input_tokens

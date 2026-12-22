@@ -57,8 +57,31 @@ def test_database_without_the_model_column_gets_it(tmp_path: Path) -> None:
     old.commit()
     old.close()
     usage = UsageStats(str(path))
-    usage.record_question(QuestionRecord("new", model="claude-haiku-5-5"))
+    usage.record_question(QuestionRecord("new", model="claude-haiku-5-5", input_cost_usd=0.5))
     assert [(q["query"], q["model"]) for q in usage.questions()] == [("new", "claude-haiku-5-5"), ("old", None)]
+    assert [q["input_cost_usd"] for q in usage.iter_questions()] == [None, 0.5]
+
+
+def test_answered_daily_averages_the_answered_questions_and_their_cost_parts() -> None:
+    usage = UsageStats(now=lambda: datetime(2026, 10, 2, 12, tzinfo=UTC))
+    usage.record_question(QuestionRecord("old", outcome="answered", asked_at="2026-10-01T09:00:00+00:00",
+                                         cost_usd=0.04, model="claude-sonnet-5-5"))
+    usage._db.execute("UPDATE questions SET input_cost_usd = NULL, output_cost_usd = NULL, "
+                      "cache_write_cost_usd = NULL, cache_read_cost_usd = NULL")  # logged before the parts
+    for cost, model in ((0.01, "claude-haiku-5-5"), (0.03, "claude-sonnet-5-5")):
+        usage.record_question(QuestionRecord("new", outcome="answered", cost_usd=cost, model=model,
+                                             input_cost_usd=cost / 2, output_cost_usd=cost / 4,
+                                             cache_write_cost_usd=cost / 8, cache_read_cost_usd=cost / 8))
+    usage.record_question(QuestionRecord("cached", outcome="cached", model="claude-haiku-5-5"))
+    usage.record_question(QuestionRecord("failed", outcome="failed", cost_usd=1.0, input_cost_usd=1.0))
+    today, yesterday = usage.answered_daily()
+    assert today["day"] == "2026-10-02" and today["answered"] == 2
+    assert sorted(today["models"].split(",")) == ["claude-haiku-5-5", "claude-sonnet-5-5"]
+    assert [round(today[k], 6) for k in ("cost", "input", "output", "cache_write", "cache_read")] == [
+        0.02, 0.01, 0.005, 0.0025, 0.0025]
+    assert yesterday == {"day": "2026-10-01", "answered": 1, "cost": 0.04, "input": None, "output": None,
+                         "cache_write": None, "cache_read": None, "models": "claude-sonnet-5-5"}
+    assert [r["day"] for r in usage.answered_daily(days=1)] == ["2026-10-02"]
 
 
 def test_questions_round_trip() -> None:

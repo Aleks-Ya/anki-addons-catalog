@@ -198,7 +198,8 @@ hostname the site uses: otherwise visitors there can fake it.
 ### Usage statistics
 
 `/admin/usage` shows keyword searches, AI questions by outcome (answered, cached, failed, blocked), AI spend and
-page views per UTC day. It asks for a login: any user name, password `ANKI_CATALOG_ADMIN_TOKEN`; without that
+page views per UTC day. From the question log, it also shows per day the average cost of an answered question and
+its parts: input, output, cache-write and cache-read cost (questions logged before version 0.17.0 have no parts). It asks for a login: any user name, password `ANKI_CATALOG_ADMIN_TOKEN`; without that
 secret the page is off. In a browser, the `/admin/…` pages show a login form and keep you logged in for 30 days
 with a cookie (a new `ANKI_CATALOG_ADMIN_TOKEN` logs everyone out). They do not use the browser's Basic auth
 dialog: Firefox for Android loses the typed password there after a switch to the password manager. Scripts send the

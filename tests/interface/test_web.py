@@ -1,5 +1,6 @@
 import json
 from collections.abc import Iterator
+from datetime import UTC, datetime
 from typing import Any
 from urllib.parse import parse_qsl
 
@@ -1103,6 +1104,9 @@ def test_admin_usage_counts_searches_and_views(make_client: Any) -> None:
     assert '<small>Page views</small><p class="kpi">3</p>' in html
     assert '<tr><td>search</td><td class="num">2</td></tr>' in html
     assert "This month: $" in html and "paused until" not in html
+    today = datetime.now(UTC).date().isoformat()
+    assert "<h2>Cost per answered question</h2>" in html
+    assert f'<tr><td>{today}</td><td>haiku-5-5</td>\n      <td class="num">1</td><td class="num">$0.' in html
     assert '<meta name="robots" content="noindex">' in html
 
 
@@ -1116,6 +1120,7 @@ def test_admin_questions(make_client: Any) -> None:
     html = client.get("/admin/questions", auth=auth).text
     assert '<a href="/admin/questions/1">kanji</a>' in html and "<td>answered</td><td>haiku-5-5</td>" in html
     detail = client.get("/admin/questions/1", auth=auth).text
+    assert "(in $0." in detail and ", cache read $0." in detail
     assert "· claude-haiku-5-5" in detail and "search_addons" in detail and f'<a href="/addon/{KANJI}">Kanji Helper</a>' in detail
     assert client.get("/admin/questions/2", auth=auth).status_code == 404
     export = client.get("/admin/questions.jsonl", auth=auth)
