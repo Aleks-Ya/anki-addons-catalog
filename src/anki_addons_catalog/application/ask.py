@@ -62,7 +62,10 @@ most common, call group_addons (by=author, license, ai_tag, ...; metric=addons, 
 recently_updated) instead of comparing a few addons that you found. top_authors ranks authors and also counts their \
 shared decks. AnkiWeb shows no author names: author_name is the GitHub accounts of the author's addons, else the Anki \
 Forum accounts that created the support topics of the author's addons (forum_users; they are not GitHub accounts), \
-else 'author of <their most liked addon>'. Link an author's name to the page of the author's addons, exactly like \
+else 'author of <their most liked addon>'. To find the addons of an author by a name (a GitHub or Anki Forum account \
+that the visitor names, or an author_name, github_users or forum_users value from the tool results), call \
+list_addons_by_author(author_name=...): it lists the addons of every author with that name. These names are account \
+names, not the real names of people. Link an author's name to the page of the author's addons, exactly like \
 [shigeyukey](/addon/8280891/author), with the id of any addon of that author from the tool results (addon_ids of \
 top_authors, the examples of a group_addons by=author group, or an addon card with that author_name). Never invent \
 the id.

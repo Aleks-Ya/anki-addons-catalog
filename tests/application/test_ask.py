@@ -352,6 +352,10 @@ def test_prompt_asks_to_link_authors() -> None:
     assert "exactly like [shigeyukey](/addon/8280891/author), with the id of any addon of that author" in SYSTEM_PROMPT
 
 
+def test_prompt_finds_authors_by_name() -> None:
+    assert "call list_addons_by_author(author_name=...)" in SYSTEM_PROMPT
+
+
 def test_normalize_query() -> None:
     assert normalize_query("  a \n b  ") == "a b"
 
