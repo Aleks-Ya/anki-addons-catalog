@@ -3,7 +3,7 @@ from typing import Any
 from anki_addons_catalog.domain.models import AddonCard, AuthorSummary
 
 
-def details(addon_id: int = 1, author: dict[str, int] | None = None, user: str | None = None,
+def details(addon_id: int = 1, author: dict[str, Any] | None = None, user: str | None = None,
             contact: str | None = None) -> dict[str, Any]:
     return {"id": addon_id, "anki_web": {"title": "T", "addon_page_url": "u", "contact_author_url": contact},
             "github": {"user": user} if user else None, "author": author}
@@ -39,6 +39,13 @@ def test_author_with_many_addons() -> None:
     assert (summary.votes, summary.likes, summary.dislikes) == (70, 67, 3)
     assert summary.last_update == "2026-03-01"
     assert summary.github_users == ["carol", "bob", "alice"]
+
+
+def test_forum_users_come_from_the_author() -> None:
+    author = {"id": 1, "addon_count": 1, "forum_users": ["BobDev"]}
+    assert AuthorSummary.of(details(author=author), [card(1, 5, 1, "2026-01-01")]).forum_users == ["BobDev"]
+    assert AuthorSummary.of(details(author={"id": 1, "addon_count": 1}), [card(1, 5, 1, "2026-01-01")]).forum_users == []
+    assert AuthorSummary.of(details(author=author), None).forum_users == []  # no author data
 
 
 def test_contact_link_must_be_http() -> None:

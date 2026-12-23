@@ -283,7 +283,29 @@ def test_author_page_without_github_names_the_addon(make_client: Any) -> None:
 def test_addon_page_shows_author_name(make_client: Any, addon_id: int, name: str) -> None:
     html = make_client().get(f"/addon/{addon_id}").text
     assert f'<dt>Name</dt><dd class="with-info">{name} <details class="info">' in html
-    assert "AnkiWeb shows no author names. The catalog names an author by the GitHub accounts" in html
+    assert ("AnkiWeb shows no author names. The catalog names an author by the GitHub accounts of their addons. If "
+            "there are none, it uses the Anki Forum accounts that created the support topics of their addons.") in html
+
+
+def test_author_named_by_forum_user(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{OCCLUSION}").text
+    assert '<dt>Name</dt><dd class="with-info">BobDev <details class="info">' in html
+    assert ('<dt>Anki Forum</dt><dd><a href="https://forums.ankiweb.net/u/BobDev" target="_blank" '
+            'rel="noopener nofollow">BobDev</a></dd>') in html
+    html = make_client().get(f"/addon/{OCCLUSION}/author").text
+    assert "<h1>Addons by BobDev" in html
+    assert "or by the Anki Forum accounts that created the support topics of their addons." in html
+
+
+def test_author_named_by_github_also_shows_forum_users(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{KANJI}").text
+    assert '<dt>Name</dt><dd class="with-info">alice <details class="info">' in html
+    assert '<dt>Anki Forum</dt><dd><a href="https://forums.ankiweb.net/u/alice"' in html
+
+
+def test_topic_started_by_another_user_names_no_author(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{FORK_OF_FORK}").text  # its topic was started by a user, not the author
+    assert "reporter" not in html and "<dt>Anki Forum</dt>" not in html
 
 
 def test_top_authors_page(make_client: Any) -> None:
@@ -292,14 +314,15 @@ def test_top_authors_page(make_client: Any) -> None:
     assert '<a href="/authors/addons" aria-current="page">Most addons</a>' in html
     assert f'<a href="/addon/{KANJI}/author">alice</a>' in html
     assert f'<a href="/addon/{FORK_OF_FORK}/author">author of Heatmap Plus</a>' in html
-    assert html.index(">alice</a>") < html.index(">bob</a>")  # 3 addons before 1
+    assert html.index(">alice</a>") < html.index(">BobDev</a>")  # 3 addons before 1
+    assert "by the Anki Forum\n  accounts that created the support topics of their addons" in html
     assert '<td class="num">197 / 5</td>' in html and '<td class="num">4</td>' in html  # likes, shared items
 
 
 def test_top_authors_page_by_likes(make_client: Any) -> None:
     html = make_client().get("/authors/likes").text
     assert '<a href="/authors/likes" aria-current="page">Most liked</a>' in html
-    assert html.index(">bob</a>") < html.index(">alice</a>")  # 298 likes before 197
+    assert html.index(">BobDev</a>") < html.index(">alice</a>")  # 298 likes before 197
 
 
 def test_top_authors_page_unknown_metric_is_404(make_client: Any) -> None:

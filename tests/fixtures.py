@@ -26,8 +26,9 @@ TAGS = [
     Tag(name="obsolete", group="status", description="Built into Anki now, or no longer working"),
     Tag(name="paid", group="status", description="Patreon-only, Pro tiers, subscriptions"),
 ]
-# The dataset version each snapshot was built with: OLD before the assumed license and the authors table.
-DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.3"}
+# The dataset version each snapshot was built with: OLD before the assumed license, the authors table and
+# forum.created_by.
+DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.4"}
 ANKI_VERSIONS = [AnkiRelease(version="25.09.2", point_version=250902), AnkiRelease(version="25.09", point_version=250900),
                  AnkiRelease(version="2.1.66", point_version=66)]
 
@@ -42,9 +43,10 @@ def _addon(addon_id: int, title: str, *, likes: int, dislikes: int, update_date:
            license: tuple[str, str] | None = None, clamav: list[str] | None = None,
            ai_tooling: list[str] | None = None, ai_declaration: list[str] | None = None,
            repo_created: str | None = "2019-05-01T08:00:00", author: tuple[int, int] | None = None,
-           contact: str | None = None, assumed_license: bool = True) -> AddonDetails:
-    """`author` is (author id, the author's addon count). Without a license, dataset 2.2+ assumes the AnkiWeb terms'
-    AGPL-3.0 (`assumed_license`); older snapshots have none."""
+           contact: str | None = None, assumed_license: bool = True, repo_sharing: str | None = None,
+           forum: tuple[str, str] | None = None) -> AddonDetails:
+    """`author` is (author id, the author's addon count); `forum` is (topic_source, created_by). Without a license,
+    dataset 2.2+ assumes the AnkiWeb terms' AGPL-3.0 (`assumed_license`); older snapshots have none."""
     if license is None and assumed_license:
         license = ("AGPL-3.0", "ankiweb_terms")
     record: dict[str, Any] = {
@@ -66,9 +68,12 @@ def _addon(addon_id: int, title: str, *, likes: int, dislikes: int, update_date:
             "last_commit": update_date + "T10:00:00", "created_at": repo_created, "language_bytes": [{"name": "Python", "bytes": 1000}, {"name": "CSS", "bytes": 200}],
             "tests_count": 3, "fork_count": 1,
             "open_issues": 0, "topics": [title.split()[0].lower()], "fork_source": fork_source,
-            "shared_with": shared_with or [], "repo_sharing": "same_author" if shared_with else None,
+            "shared_with": shared_with or [], "repo_sharing": repo_sharing or ("same_author" if shared_with else None),
             "ai_tooling_markers": ai_tooling or [],
         } if user else None,
+        "forum": {"anki_forum_url": f"https://forums.ankiweb.net/t/topic/{addon_id}", "topic_slug": "topic",
+                  "topic_id": addon_id, "last_posted_at": "2026-08-15 10:00:00+00:00", "posts_count": 5,
+                  "topic_source": forum[0], "created_by": forum[1]} if forum else None,
         "forked_from": forked_from,
         "forks": forks or [],
         "duplicate_of": duplicate_of,
@@ -92,6 +97,7 @@ def latest_addons() -> list[AddonDetails]:
                summary="Shows kanji stroke order.", description="Kanji stroke order and readings.", tags=["dictionary"],
                user="alice", stars=50, languages=["Python", "JavaScript"], duplicates=[KANJI_COPY],
                license=("MIT", "package_file"), clamav=[], ai_tooling=["claude-code", "cursor"], author=KANJI_AUTHOR,
+               forum=("contact_author", "alice"),
                shared_with=[KANJI_COPY], readme="# Kanji Helper\n\n<script>alert(1)</script>\n\nSee [docs](https://x.org), [manual](docs/manual.md), [top](#usage).\n\n![shot](img/a.png)\n\n"
                       '<p align="center"><a href="https://y.org" target="_blank"><img src="img/b.png"></a></p>\n\n'
                       '<img src="x.png" onerror="alert(2)"><a href="javascript:alert(3)">js</a>\n\n'
@@ -100,6 +106,9 @@ def latest_addons() -> list[AddonDetails]:
                anki_version="2.1.66~", summary="Creates image occlusion cards.", description="Hide parts of an image.",
                tags=["image-occlusion"], user="bob", stars=500, github_license="NOASSERTION", ai_declaration=["vibe-coded"],
                license=("GPL-3.0", "readme"), author=(OCCLUSION, 1), contact="https://www.example.org/contact",
+               # The repo is shared with another author's addon: bob is not a name for this author, who is named
+               # by the forum user of the topic set by hand.
+               repo_sharing="cross_author", forum=("override", "BobDev"),
                description_html='<h2>Occlusion</h2><p><img src="https://example.com/o.png" width="900"></p>'
                                 '<p><a href="https://example.com/docs">docs</a><script>alert(4)</script>'
                                 '<a href="javascript:alert(5)" onclick="alert(6)">js</a></p>'),
@@ -114,7 +123,8 @@ def latest_addons() -> list[AddonDetails]:
         _addon(FORK_OF_FORK, "Heatmap Plus", likes=3, dislikes=0, update_date="2025-03-01", anki_version="2.1.50~",
                summary="Review heatmap with more colors.", description="Heatmap Revived with color themes.",
                tags=["statistics", "ai"], forked_from={"id": FORK, "evidence": "ai"}, languages=["Python"],
-               clamav=["PUA.Win.Packer.Upx-1"], author=(FORK_OF_FORK, 1)),
+               clamav=["PUA.Win.Packer.Upx-1"], author=(FORK_OF_FORK, 1),
+               forum=("ai", "reporter")),  # opened by a user reporting a problem: no name for the author
         _addon(KANJI_COPY, "Stroke Order Reupload", likes=1, dislikes=1, update_date="2026-08-21",
                anki_version="25.02~", summary="Shows stroke order.", description="Stroke order.", tags=["dictionary"],
                user="alice", repo="kanji-helper", stars=50, duplicate_of={"id": KANJI, "evidence": "same_package"},
@@ -139,9 +149,11 @@ def latest_packages() -> dict[int, list[AddonPackage]]:
 
 
 def old_addons() -> list[AddonDetails]:
-    """Built before dataset 2.2: no license is assumed."""
-    return [a.model_copy(update={"license": None}) if a.license and a.license.source == "ankiweb_terms" else a
-            for a in latest_addons()[1:]]
+    """Built before dataset 2.2: no license is assumed; before 2.4: forum topics have no created_by."""
+    addons = [a.model_copy(update={"license": None}) if a.license and a.license.source == "ankiweb_terms" else a
+              for a in latest_addons()[1:]]
+    return [a.model_copy(update={"forum": a.forum.model_copy(update={"created_by": None})}) if a.forum else a
+            for a in addons]
 
 
 def authors_of(addons: list[AddonDetails]) -> list[AuthorSummary]:

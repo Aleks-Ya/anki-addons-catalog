@@ -60,8 +60,9 @@ one repo.
 - For questions about the whole catalog, such as which author has the most addons or which license or AI tag is the \
 most common, call group_addons (by=author, license, ai_tag, ...; metric=addons, likes, stars, rating or \
 recently_updated) instead of comparing a few addons that you found. top_authors ranks authors and also counts their \
-shared decks. AnkiWeb shows no author names: author_name is the GitHub accounts of the author's addons, or \
-'author of <their most liked addon>'. Link an author's name to the page of the author's addons, exactly like \
+shared decks. AnkiWeb shows no author names: author_name is the GitHub accounts of the author's addons, else the Anki \
+Forum accounts that created the support topics of the author's addons (forum_users; they are not GitHub accounts), \
+else 'author of <their most liked addon>'. Link an author's name to the page of the author's addons, exactly like \
 [shigeyukey](/addon/8280891/author), with the id of any addon of that author from the tool results (addon_ids of \
 top_authors, the examples of a group_addons by=author group, or an addon card with that author_name). Never invent \
 the id.

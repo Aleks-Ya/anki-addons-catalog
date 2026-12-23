@@ -71,13 +71,15 @@ class AuthorSummary:
     """The Author box of an addon page. AnkiWeb publishes no authors: the dataset groups addons through the "other
     items" lists of their AnkiWeb pages. `addon_count` is None without author data (old snapshots, or a failed call)."""
     addon_count: int | None = None
-    name: str | None = None  # the MCP's display name: the GitHub accounts of the addons, else "author of <addon>"
+    name: str | None = None  # the MCP's display name: the GitHub accounts of the addons, else the Anki Forum
+    # accounts that created their support topics, else "author of <addon>"
     best: AddonCard | None = None  # the author's best rated addon, maybe the addon itself
     votes: int = 0
     likes: int = 0
     dislikes: int = 0
     last_update: str | None = None
     github_users: list[str] = field(default_factory=list)
+    forum_users: list[str] = field(default_factory=list)  # Anki Forum accounts, not GitHub ones
     contact_url: str | None = None
 
     @property
@@ -104,7 +106,7 @@ class AuthorSummary:
                    votes=sum(c.rating for c in cards), likes=sum(c.likes for c in cards),
                    dislikes=sum(c.dislikes for c in cards),
                    last_update=max((c.update_date for c in cards if c.update_date), default=None),
-                   github_users=users, contact_url=contact)
+                   github_users=users, forum_users=author.get("forum_users") or [], contact_url=contact)
 
 
 def ai_use_reasons(ai_development: dict[str, list[str]] | None, ai_tags: list[str]) -> list[str]:

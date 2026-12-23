@@ -6,8 +6,8 @@
   {% for key, label in author_metrics.items() %}<a href="/authors/{{ key }}" {% if key == metric %}aria-current="page"{% endif %}>{{ label }}</a>{% endfor %}
 </nav>
 <p>The top 50 AnkiWeb authors. AnkiWeb shows no author names. The catalog finds the addons of one author from the lists
-  of other addons on their AnkiWeb pages, and names the author by the GitHub accounts of their addons, or by their most
-  liked addon.</p>
+  of other addons on their AnkiWeb pages, and names the author by the GitHub accounts of their addons, by the Anki Forum
+  accounts that created the support topics of their addons, or by their most liked addon.</p>
 {% if authors %}
 <div class="overflow-auto">
 <table class="authors"><thead><tr>

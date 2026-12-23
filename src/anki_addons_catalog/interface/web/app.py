@@ -521,13 +521,14 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
         box: dict[str, Any] = {"a": details, "author": AuthorSummary.of(details, [AddonCard.model_validate(c) for c in cards]),
                                 "author_page": True}
         author = details["author"]
-        if author.get("github_users") and author.get("name"):
+        if (author.get("github_users") or author.get("forum_users")) and author.get("name"):
             name = author["name"]
             return await page(request, "list.html", title_prefix="Addons by", title=name,
                               tab_title=f"{name}: addons on AnkiWeb",
                               subtitle="AnkiWeb shows no author names. The catalog finds the addons of one author from "
                                        "the lists of other addons on their AnkiWeb pages, and names the author by the "
-                                       "GitHub accounts of their addons.", cards=cards, **box)
+                                       "GitHub accounts of their addons, or by the Anki Forum accounts that created "
+                                       "the support topics of their addons.", cards=cards, **box)
         title = details["anki_web"]["title"]
         return await page(request, "list.html", title_prefix="Addons by the author of", title=title,
                           title_url=f"/addon/{addon_id}", tab_title=f"{title}: addons by the same author",

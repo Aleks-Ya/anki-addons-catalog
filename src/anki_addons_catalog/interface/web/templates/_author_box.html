@@ -7,7 +7,7 @@
     {% if author.addon_count is not none or author.github_users or author.contact_url %}
     <dl>
       {% if author.name %}<dt>Name</dt><dd class="with-info">{{ author.name }} {% call info("About author names") -%}
-        <p>AnkiWeb shows no author names. The catalog names an author by the GitHub accounts of their addons, or by their most liked addon.</p>{% endcall %}</dd>{% endif %}
+        <p>AnkiWeb shows no author names. The catalog names an author by the GitHub accounts of their addons. If there are none, it uses the Anki Forum accounts that created the support topics of their addons. If there are none, it uses their most liked addon.</p>{% endcall %}</dd>{% endif %}
       {% if author.addon_count is not none %}<dt>Addons on AnkiWeb</dt><dd>
         {%- if author_page %}{{ author.addon_count }}
         {%- elif author.addon_count > 1 %}{{ author.addon_count }} · <a href="/addon/{{ a.id }}/author">see all →</a>
@@ -16,6 +16,7 @@
       {% if author.addon_count is not none %}<dt>Votes on all addons</dt><dd>{{ author.votes }} (👍 {{ author.likes }} · 👎 {{ author.dislikes }})</dd>
       {% if author.last_update %}<dt>Last update of any addon</dt><dd>{{ author.last_update }}</dd>{% endif %}{% endif %}
       {% if author.github_users %}<dt>GitHub</dt><dd>{% for u in author.github_users %}<a href="/author/{{ u }}">{{ u }}</a>{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}
+      {% if author.forum_users %}<dt>Anki Forum</dt><dd>{% for u in author.forum_users %}<a href="https://forums.ankiweb.net/u/{{ u | urlencode }}" target="_blank" rel="noopener nofollow">{{ u }}</a>{{ ", " if not loop.last }}{% endfor %}</dd>{% endif %}
       {% if author.contact_url %}<dt>Contact link</dt><dd><a href="{{ author.contact_url }}" target="_blank" rel="noopener nofollow">{{ author.contact_domain }}</a></dd>{% endif %}
     </dl>
     {% endif %}
