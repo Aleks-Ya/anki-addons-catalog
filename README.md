@@ -2,7 +2,7 @@
 
 A web catalog of [Anki](https://apps.ankiweb.net) addons with AI-powered search: https://www.anki-addons-catalog.com
 
-Ask in plain words ("image occlusion that works on Anki 25.02"). Claude searches the catalog through the
+Ask in plain words ("image occlusion that works on Anki 25.02"). The AI searches the catalog through the
 [Anki Addons MCP server](https://github.com/Aleks-Ya/anki-addons-mcp), checks compatibility and maintenance,
 and recommends the best fits. Plain catalog pages (addon details, top lists, author pages and top authors, statistics, changes
 this month) work without AI.

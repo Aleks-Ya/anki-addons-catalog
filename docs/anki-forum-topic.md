@@ -24,7 +24,7 @@ This is the support topic of Anki Addons Catalog. Ask questions, report problems
 
 ## What it does
 
-Type what you need in plain words, for example "image occlusion that is still maintained". The AI (Claude) searches the catalog, checks whether the add-ons are still maintained, and recommends the best ones.
+Type what you need in plain words, for example "image occlusion that is still maintained". The AI (currently Claude) searches the catalog, checks whether the add-ons are still maintained, and recommends the best ones.
 
 Try these questions:
 
