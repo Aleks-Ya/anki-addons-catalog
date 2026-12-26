@@ -15,6 +15,8 @@
   {"question": "text-to-speech for language decks", "filters": "nopaid=1", "expect_any": [111623432, 2034321258],
    "forbid": [771677663]},
   {"question": "Plugin to learn text verbatim - e.g. poetry, lyrics", "expect_any": [2084557901, 1784155610]},
+  {"question": "An option in the deck settings to introduce new cards weekly instead of daily",
+   "expect_any": [304166926]},
   {"question": "ollama", "expect_any": [1402639583, 940044876, 2028823832]},
   {"question": "Which author has the most addons?", "mention": ["shigeyukey", "/author)"]},
   {"question": "What is the weather in Bangkok today?", "max_addons": 0, "mention": ["Anki"]}
