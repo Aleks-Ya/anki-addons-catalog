@@ -4,7 +4,7 @@ A case is a JSON object: "question", and optionally "filters" (the visitor's sea
 e.g. "nopaid=1"), "subject" (ids of the addons the question is about: they may be linked and do not count as
 recommendations), "expect_any" (at least one of these ids must be linked), "forbid" (none of these ids may be
 linked), "mention" (each item must be in the answer, case ignored; "|" separates alternatives) and "max_addons"
-(default 5: the most addons, not counting "subject", that the answer may link).
+(default 7: the most addons, not counting "subject", that the answer may link).
 """
 import json
 from dataclasses import dataclass, field
@@ -13,7 +13,7 @@ from typing import Any
 
 from anki_addons_catalog.application.ask import normalize_query, referenced_ids
 
-MAX_ADDONS = 5
+MAX_ADDONS = 7
 Check = tuple[bool, str]
 
 
