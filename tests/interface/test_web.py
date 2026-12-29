@@ -1257,3 +1257,37 @@ def test_find_form_redirects(make_client: Any, typed: str, target: str) -> None:
     response = make_client().get("/find", params={"addon": typed}, follow_redirects=False)
     assert response.status_code == 303
     assert response.headers["location"] == target
+
+
+@pytest.mark.parametrize("typed", [str(KANJI), f" https://ankiweb.net/shared/info/{KANJI}?x=1 "])
+def test_question_with_only_an_addon_id_or_link_opens_the_addon(make_client: Any, typed: str) -> None:
+    response = make_client().get("/search", params={"q": typed}, follow_redirects=False)
+    assert response.status_code == 303
+    assert response.headers["location"] == f"/addon/{KANJI}"
+
+
+@pytest.mark.parametrize("typed", [
+    "999", "Kanji Helper", f"Alternatives to https://ankiweb.net/shared/info/{KANJI}", f"{KANJI} forks"])
+def test_other_questions_are_searched(make_client: Any, typed: str) -> None:
+    response = make_client().get("/search", params={"q": typed}, follow_redirects=False)
+    assert response.status_code == 200 and "Keyword matches" in response.text
+
+
+def test_question_with_an_addon_id_is_searched_when_the_lookup_fails(make_client: Any,
+                                                                     monkeypatch: pytest.MonkeyPatch) -> None:
+    from anki_addons_catalog.domain.errors import ToolFailed
+
+    async def failing(self: Any, addon_id: int) -> bool:
+        raise ToolFailed("filter_addons", "Unknown tool")
+    monkeypatch.setattr(CatalogService, "has_addon", failing)
+    response = make_client().get("/search", params={"q": str(KANJI)}, follow_redirects=False)
+    assert response.status_code == 200 and "Keyword matches" in response.text
+
+
+@pytest.mark.parametrize("path", ["/", "/search", "/search?q=kanji"])
+def test_question_field_suggests_addons(make_client: Any, path: str) -> None:
+    html = make_client().get(path).text
+    assert 'aria-controls="ask-list"' in html and '<ul id="ask-list" role="listbox"' in html
+    # Before searchbox.js: Enter must open a chosen suggestion, not ask.
+    assert html.count("/static/find_addon.js?v=") == 1
+    assert html.index("/static/find_addon.js?v=") < html.index("/static/searchbox.js?v=")

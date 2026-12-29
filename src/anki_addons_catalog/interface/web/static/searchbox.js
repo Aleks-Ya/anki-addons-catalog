@@ -19,6 +19,7 @@
 
   box.addEventListener("keydown", (e) => {
     // Enter also confirms Japanese, Chinese and Korean input methods: do not submit then.
+    if (e.defaultPrevented) return;  // find_addon.js opens the chosen suggestion
     if (e.key !== "Enter" || e.shiftKey || e.isComposing) return;
     e.preventDefault();
     form.requestSubmit();

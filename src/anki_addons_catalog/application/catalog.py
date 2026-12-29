@@ -207,6 +207,10 @@ class CatalogService:
         found.sort(key=lambda a: a["title"].casefold() != wanted)  # stable: keeps the rating order otherwise
         return found[:limit]
 
+    async def has_addon(self, addon_id: int) -> bool:
+        """Whether the latest snapshot has an addon with this id."""
+        return any(a["id"] == addon_id for a in await self.addon_index())
+
     async def addon_by_title(self, title: str) -> int | None:
         """The id of the only addon with this title, ignoring case; None for no addon or several (copies)."""
         wanted = title.strip().casefold()

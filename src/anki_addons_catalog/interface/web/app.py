@@ -337,9 +337,17 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
                     addon_count=addon_count)
 
     @app.get("/search", response_class=HTMLResponse)
-    async def search(request: Request, q: str = "", offset: int = 0) -> HTMLResponse:
-        """Keyword search plus the AI answer, or browsing the whole catalog without a query; both filtered."""
+    async def search(request: Request, q: str = "", offset: int = 0) -> Response:
+        """Keyword search plus the AI answer, or browsing the whole catalog without a query; both filtered. Only an
+        addon's id or AnkiWeb link as the query opens the addon."""
         q = q.strip()[:ctx.max_query_chars]
+        addon_id = parse_addon_id(q) if len(q.split()) == 1 else None  # a question may contain a link
+        if addon_id is not None:
+            try:
+                if await ctx.catalog.has_addon(addon_id):
+                    return RedirectResponse(f"/addon/{addon_id}", status_code=303)
+            except (CatalogUnavailable, ToolFailed):
+                pass  # search for it as for any other text
         offset = max(offset, 0)
         filters = await search_filters(request)
         view("search")
@@ -431,8 +439,8 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
 
     @app.get("/api/suggest")
     async def suggest(q: str = "") -> JSONResponse:
-        """Suggestions for the "Addon ID or title" field: addons by the start of their id or by title words. 503
-        when the catalog fails, so that the page does not say that nothing matches."""
+        """Suggestions for the question field and the "Addon ID or title" field: addons by a part of their id or by
+        title words. 503 when the catalog fails, so that the page does not say that nothing matches."""
         try:
             return JSONResponse(await ctx.catalog.suggest_addons(q[:MAX_KEYWORD_CHARS], SUGGESTIONS))
         except (CatalogUnavailable, ToolFailed):

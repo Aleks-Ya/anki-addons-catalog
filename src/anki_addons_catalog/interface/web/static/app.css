@@ -23,12 +23,14 @@ input:not([type=checkbox], [type=radio], [type=range], [type=file])[type=search]
 ::placeholder { font-size: .8em; }
 .searchbox { display: flex; gap: .5rem; max-width: 46rem; margin: 1rem auto; }
 /* Pico rounds a search form's ends into a pill, which turns a tall field into a blob. */
-.searchbox[role=search] > :is(textarea, button) { border-radius: 1.5rem; }
+.searchbox[role=search] :is(textarea, button) { border-radius: 1.5rem; }
 /* Pico rings the whole search form when its button has focus, which a tap gives: ring only the button, and only
    for the keyboard. */
 .searchbox[role=search] { box-shadow: none; }
 .searchbox[role=search] button:focus-visible { box-shadow: 0 0 0 var(--pico-outline-width) var(--pico-primary-focus); }
-.searchbox textarea { flex: 1; margin-bottom: 0; resize: none; overflow-y: auto; max-height: 40vh; }
+.searchbox .combo { flex: 1; min-width: 0; }
+.searchbox .combo [role=listbox] { border-radius: .25rem; text-align: start; }  /* not the round ends of the form */
+.searchbox textarea { display: block; margin-bottom: 0; resize: none; overflow-y: auto; max-height: 40vh; }
 .searchbox button { flex: none; width: auto; margin-bottom: 0; align-self: flex-end; }
 .examples { font-size: .9rem; }
 h2 small, h3 small { font-size: .8rem; font-weight: normal; }
@@ -116,7 +118,7 @@ footer.container { margin-top: 3rem; color: var(--pico-muted-color); }
 .filters, .find-addon { font-size: .9rem; margin: 0; }
 .find-addon { margin-bottom: 1rem; }
 .find-addon label { margin-bottom: .25rem; }
-/* Suggestions of the "Addon ID or title" field: a list below the field, over the filters. */
+/* Suggestions of the question field and the "Addon ID or title" field: a list below the field, over the page. */
 .combo { position: relative; }
 .combo [role=combobox] { cursor: text; }  /* Pico gives every [aria-controls] a pointer, as if it were a button */
 .combo input[aria-busy=true] { --pico-icon-search: var(--pico-icon-loading); }  /* a spinner in place of the magnifier */
