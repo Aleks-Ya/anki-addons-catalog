@@ -546,10 +546,11 @@ def test_addon_page_without_copies_or_shared_repo(make_client: Any) -> None:
 
 def test_addon_page_shows_owner_commits_to_anki(make_client: Any) -> None:
     client = make_client()
-    assert "<dt>Owner's commits to Anki</dt><dd class=\"with-info\">3 " in client.get(f"/addon/{KANJI}").text
+    assert '<dt>Commits to Anki</dt><dd class="with-info">3 ' in client.get(f"/addon/{KANJI}").text
     html = client.get(f"/addon/{OCCLUSION}").text  # 0 is shown too
-    assert "<dt>Owner's commits to Anki</dt><dd class=\"with-info\">0 " in html and "About commits to Anki" in html
-    assert "Owner's commits to Anki" not in client.get(f"/addon/{FORK}").text  # null: unknown
+    assert '<dt>Commits to Anki</dt><dd class="with-info">0 ' in html and "About commits to Anki" in html
+    assert '<a href="https://github.com/ankitects/anki" target="_blank" rel="noopener">Anki</a> itself.' in html
+    assert "<dt>Commits to Anki</dt>" not in client.get(f"/addon/{FORK}").text  # null: unknown
 
 
 def test_addon_page_shows_shared_forum_topic(make_client: Any) -> None:
