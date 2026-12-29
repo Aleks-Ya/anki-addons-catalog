@@ -351,7 +351,13 @@ def test_top_authors_page_by_anki_contributions(make_client: Any) -> None:
     html = make_client().get("/authors/anki_contributions").text
     assert '<a href="/authors/anki_contributions" aria-current="page">Most commits to Anki</a>' in html
     assert "<title>Top authors: most commits to Anki – Anki Addons Catalog</title>" in html
-    assert ">Commits to Anki</th>" in html
+    assert '<th class="num with-info">Commits to Anki <details class="info">' in html
+    assert '<a href="https://github.com/ankitects/anki" target="_blank" rel="noopener">Anki</a> itself.' in html
+    assert "<p>The real number can be higher: GitHub links a commit to an account by its email address, and some commits use another address.</p>" in html
+    assert ("The catalog counts them for the GitHub account that owns the repository of each of their addons, and "
+            "shows the largest number.</p>") in html
+    assert "<p>A dash (–) means that none of the author's addons has a GitHub repository.</p>" in html
+    assert "/static/info.js?v=" in html
     assert html.index(">alice</a>") < html.index(">BobDev</a>")  # 3 commits before 0
     assert '<td class="num">3</td>' in html and '<td class="num">0</td>' in html and '<td class="num">–</td>' in html
 
@@ -549,7 +555,8 @@ def test_addon_page_shows_owner_commits_to_anki(make_client: Any) -> None:
     assert '<dt>Commits to Anki</dt><dd class="with-info">3 ' in client.get(f"/addon/{KANJI}").text
     html = client.get(f"/addon/{OCCLUSION}").text  # 0 is shown too
     assert '<dt>Commits to Anki</dt><dd class="with-info">0 ' in html and "About commits to Anki" in html
-    assert '<a href="https://github.com/ankitects/anki" target="_blank" rel="noopener">Anki</a> itself.' in html
+    assert '<a href="https://github.com/ankitects/anki" target="_blank" rel="noopener">Anki</a> itself.</p>' in html
+    assert "<p>The real number can be higher: GitHub links a commit to an account by its email address, and some commits use another address.</p>" in html
     assert "<dt>Commits to Anki</dt>" not in client.get(f"/addon/{FORK}").text  # null: unknown
 
 

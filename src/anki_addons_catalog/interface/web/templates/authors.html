@@ -1,4 +1,5 @@
 {% extends "base.html" %}
+{% from "_macros.html" import info %}
 {% block title %}{% set label = author_metrics[metric] %}Top authors: {{ label[:1] | lower }}{{ label[1:] }} – Anki Addons Catalog{% endblock %}
 {% block content %}
 <h1>Top authors</h1>
@@ -15,7 +16,11 @@
 <table class="authors"><thead><tr>
   <th>Author</th><th class="num">Addons</th><th class="num" title="Addons and shared decks on AnkiWeb">Shared items</th>
   <th class="num">👍 / 👎</th><th class="num" title="Lower bound of the share of likes among votes">Approval</th><th>Last update</th>
-  <th class="num" title="Commits to the code of Anki by the owners of the author's GitHub repositories">Commits to Anki</th>
+  <th class="num with-info">Commits to Anki {% call info("About commits to Anki") -%}
+    <p>The number of commits that the author made to the code of <a href="https://github.com/ankitects/anki" target="_blank" rel="noopener">Anki</a> itself. The catalog counts them for the GitHub account that owns the repository of each of their addons, and shows the largest number.</p>
+    <p>The real number can be higher: GitHub links a commit to an account by its email address, and some commits use another address.</p>
+    <p>Many commits show that the author knows how Anki works inside.</p>
+    <p>A dash (–) means that none of the author's addons has a GitHub repository.</p>{% endcall %}</th>
 </tr></thead><tbody>
 {% for au in authors %}
   <tr>
@@ -34,3 +39,4 @@
 <p>No author data for this snapshot.</p>
 {% endif %}
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', path='info.js').path }}?v={{ static_hash['info.js'] }}" defer></script>{% endblock %}
