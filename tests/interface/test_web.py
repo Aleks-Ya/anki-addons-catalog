@@ -325,6 +325,15 @@ def test_top_authors_page_by_likes(make_client: Any) -> None:
     assert html.index(">BobDev</a>") < html.index(">alice</a>")  # 298 likes before 197
 
 
+def test_top_authors_page_by_anki_contributions(make_client: Any) -> None:
+    html = make_client().get("/authors/anki_contributions").text
+    assert '<a href="/authors/anki_contributions" aria-current="page">Most commits to Anki</a>' in html
+    assert "<title>Top authors: most commits to Anki – Anki Addons Catalog</title>" in html
+    assert ">Commits to Anki</th>" in html
+    assert html.index(">alice</a>") < html.index(">BobDev</a>")  # 3 commits before 0
+    assert '<td class="num">3</td>' in html and '<td class="num">0</td>' in html and '<td class="num">–</td>' in html
+
+
 def test_top_authors_page_unknown_metric_is_404(make_client: Any) -> None:
     response = make_client().get("/authors/stars")
     assert response.status_code == 404 and "Unknown list: stars" in response.text
@@ -511,6 +520,22 @@ def test_addon_page_without_copies_or_shared_repo(make_client: Any) -> None:
     html = make_client().get(f"/addon/{OCCLUSION}").text
     assert 'class="copy-of"' not in html and 'class="copies"' not in html
     assert "Addons in this repository" not in html and "for the whole repository" not in html
+
+
+def test_addon_page_shows_owner_commits_to_anki(make_client: Any) -> None:
+    client = make_client()
+    assert "<dt>Owner's commits to Anki</dt><dd class=\"with-info\">3 " in client.get(f"/addon/{KANJI}").text
+    html = client.get(f"/addon/{OCCLUSION}").text  # 0 is shown too
+    assert "<dt>Owner's commits to Anki</dt><dd class=\"with-info\">0 " in html and "About commits to Anki" in html
+    assert "Owner's commits to Anki" not in client.get(f"/addon/{FORK}").text  # null: unknown
+
+
+def test_addon_page_shows_shared_forum_topic(make_client: Any) -> None:
+    client = make_client()
+    html = client.get(f"/addon/{KANJI_COPY}").text
+    assert ("<dt>Addons in the forum topic</dt><dd>2 <small>(one forum topic for several addons)</small></dd>"
+            in html)
+    assert "Addons in the forum topic" not in client.get(f"/addon/{OCCLUSION}").text
 
 
 def test_addon_page_renders_readme_safely(make_client: Any) -> None:

@@ -12,7 +12,7 @@ TOP_METRICS = {
 }
 AUTHOR_METRICS = {
     "addons": "Most addons", "likes": "Most liked", "rating": "Best approval", "shared_items": "Most shared items",
-    "recently_updated": "Recently updated",
+    "recently_updated": "Recently updated", "anki_contributions": "Most commits to Anki",
 }
 MIN_TITLE_CHARS = 2  # shorter text matches too many titles to help
 NONE_GROUP = "(none)"  # get_statistics' group of addons without a value

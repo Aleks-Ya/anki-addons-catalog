@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% block title %}Top authors: {{ author_metrics[metric] | lower }} – Anki Addons Catalog{% endblock %}
+{% block title %}{% set label = author_metrics[metric] %}Top authors: {{ label[:1] | lower }}{{ label[1:] }} – Anki Addons Catalog{% endblock %}
 {% block content %}
 <h1>Top authors</h1>
 <nav class="tabs">
@@ -13,6 +13,7 @@
 <table class="authors"><thead><tr>
   <th>Author</th><th class="num">Addons</th><th class="num" title="Addons and shared decks on AnkiWeb">Shared items</th>
   <th class="num">👍 / 👎</th><th class="num" title="Lower bound of the share of likes among votes">Approval</th><th>Last update</th>
+  <th class="num" title="Commits to the code of Anki by the owners of the author's GitHub repositories">Commits to Anki</th>
 </tr></thead><tbody>
 {% for au in authors %}
   <tr>
@@ -22,6 +23,7 @@
     <td class="num">{{ au.likes | compact }} / {{ au.dislikes | compact }}</td>
     <td class="num">{{ (au.approval * 100) | round | int }}%</td>
     <td>{{ au.last_update or "unknown" }}</td>
+    <td class="num">{{ au.anki_contributions if au.anki_contributions is not none else "–" }}</td>
   </tr>
 {% endfor %}
 </tbody></table>

@@ -26,9 +26,9 @@ TAGS = [
     Tag(name="obsolete", group="status", description="Built into Anki now, or no longer working"),
     Tag(name="paid", group="status", description="Patreon-only, Pro tiers, subscriptions"),
 ]
-# The dataset version each snapshot was built with: OLD before the assumed license, the authors table and
-# forum.created_by.
-DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.4"}
+# The dataset version each snapshot was built with: OLD before the assumed license, the authors table,
+# forum.created_by, forum.shared_with and the Anki contributions.
+DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.6"}
 ANKI_VERSIONS = [AnkiRelease(version="25.09.2", point_version=250902), AnkiRelease(version="25.09", point_version=250900),
                  AnkiRelease(version="2.1.66", point_version=66)]
 
@@ -44,9 +44,12 @@ def _addon(addon_id: int, title: str, *, likes: int, dislikes: int, update_date:
            ai_tooling: list[str] | None = None, ai_declaration: list[str] | None = None,
            repo_created: str | None = "2019-05-01T08:00:00", author: tuple[int, int] | None = None,
            contact: str | None = None, assumed_license: bool = True, repo_sharing: str | None = None,
-           forum: tuple[str, str] | None = None) -> AddonDetails:
-    """`author` is (author id, the author's addon count); `forum` is (topic_source, created_by). Without a license,
-    dataset 2.2+ assumes the AnkiWeb terms' AGPL-3.0 (`assumed_license`); older snapshots have none."""
+           forum: tuple[str, str] | None = None, topic_id: int | None = None,
+           anki_contributions: int | None = 0) -> AddonDetails:
+    """`author` is (author id, the author's addon count); `forum` is (topic_source, created_by) of the topic
+    `topic_id` (the addon's id by default); `anki_contributions` are the repo owner's commits to Anki. Without a
+    license, dataset 2.2+ assumes the AnkiWeb terms' AGPL-3.0 (`assumed_license`); older snapshots have none."""
+    topic_id = topic_id or addon_id
     if license is None and assumed_license:
         license = ("AGPL-3.0", "ankiweb_terms")
     record: dict[str, Any] = {
@@ -69,10 +72,10 @@ def _addon(addon_id: int, title: str, *, likes: int, dislikes: int, update_date:
             "tests_count": 3, "fork_count": 1,
             "open_issues": 0, "topics": [title.split()[0].lower()], "fork_source": fork_source,
             "shared_with": shared_with or [], "repo_sharing": repo_sharing or ("same_author" if shared_with else None),
-            "ai_tooling_markers": ai_tooling or [],
+            "ai_tooling_markers": ai_tooling or [], "owner_anki_contributions": anki_contributions,
         } if user else None,
-        "forum": {"anki_forum_url": f"https://forums.ankiweb.net/t/topic/{addon_id}", "topic_slug": "topic",
-                  "topic_id": addon_id, "last_posted_at": "2026-08-15 10:00:00+00:00", "posts_count": 5,
+        "forum": {"anki_forum_url": f"https://forums.ankiweb.net/t/topic/{topic_id}", "topic_slug": "topic",
+                  "topic_id": topic_id, "last_posted_at": "2026-08-15 10:00:00+00:00", "posts_count": 5,
                   "topic_source": forum[0], "created_by": forum[1]} if forum else None,
         "forked_from": forked_from,
         "forks": forks or [],
@@ -91,13 +94,25 @@ def _addon(addon_id: int, title: str, *, likes: int, dislikes: int, update_date:
     return AddonDetails.model_validate(record)
 
 
+def _link_topics(addons: list[AddonDetails]) -> list[AddonDetails]:
+    """Fills forum.shared_with with the other addons of the same topic, as the dataset does."""
+    by_topic: dict[int, list[int]] = {}
+    for a in addons:
+        if a.forum:
+            by_topic.setdefault(a.forum.topic_id, []).append(a.id)
+    return [a.model_copy(update={"forum": a.forum.model_copy(update={
+        "shared_with": sorted(i for i in by_topic[a.forum.topic_id] if i != a.id)})}) if a.forum else a
+            for a in addons]
+
+
 def latest_addons() -> list[AddonDetails]:
-    return [
+    # KANJI and KANJI_COPY share alice's support topic.
+    return _link_topics([
         _addon(KANJI, "Kanji Helper", likes=118, dislikes=2, update_date="2026-08-20", anki_version="25.02~",
                summary="Shows kanji stroke order.", description="Kanji stroke order and readings.", tags=["dictionary"],
                user="alice", stars=50, languages=["Python", "JavaScript"], duplicates=[KANJI_COPY],
                license=("MIT", "package_file"), clamav=[], ai_tooling=["claude-code", "cursor"], author=KANJI_AUTHOR,
-               forum=("contact_author", "alice"),
+               forum=("contact_author", "alice"), anki_contributions=3,
                shared_with=[KANJI_COPY], readme="# Kanji Helper\n\n<script>alert(1)</script>\n\nSee [docs](https://x.org), [manual](docs/manual.md), [top](#usage).\n\n![shot](img/a.png)\n\n"
                       '<p align="center"><a href="https://y.org" target="_blank"><img src="img/b.png"></a></p>\n\n'
                       '<img src="x.png" onerror="alert(2)"><a href="javascript:alert(3)">js</a>\n\n'
@@ -106,6 +121,7 @@ def latest_addons() -> list[AddonDetails]:
                anki_version="2.1.66~", summary="Creates image occlusion cards.", description="Hide parts of an image.",
                tags=["image-occlusion"], user="bob", stars=500, github_license="NOASSERTION", ai_declaration=["vibe-coded"],
                license=("GPL-3.0", "readme"), author=(OCCLUSION, 1), contact="https://www.example.org/contact",
+               anki_contributions=0,
                # The repo is shared with another author's addon: bob is not a name for this author, who is named
                # by the forum user of the topic set by hand.
                repo_sharing="cross_author", forum=("override", "BobDev"),
@@ -119,6 +135,7 @@ def latest_addons() -> list[AddonDetails]:
         _addon(FORK, "Heatmap Revived", likes=8, dislikes=2, update_date="2026-07-15", anki_version="25.02~",
                summary="Maintained fork of the review heatmap.", description="Review heatmap for new Anki.",
                tags=["statistics"], user="carol", stars=5, fork_source="glutanimate/review-heatmap",
+               anki_contributions=None,
                forked_from={"id": HEATMAP, "evidence": "github_fork"}, forks=[FORK_OF_FORK]),
         _addon(FORK_OF_FORK, "Heatmap Plus", likes=3, dislikes=0, update_date="2025-03-01", anki_version="2.1.50~",
                summary="Review heatmap with more colors.", description="Heatmap Revived with color themes.",
@@ -128,8 +145,9 @@ def latest_addons() -> list[AddonDetails]:
         _addon(KANJI_COPY, "Stroke Order Reupload", likes=1, dislikes=1, update_date="2026-08-21",
                anki_version="25.02~", summary="Shows stroke order.", description="Stroke order.", tags=["dictionary"],
                user="alice", repo="kanji-helper", stars=50, duplicate_of={"id": KANJI, "evidence": "same_package"},
-               shared_with=[KANJI], repo_created=None, author=KANJI_AUTHOR),
-    ]
+               shared_with=[KANJI], repo_created=None, author=KANJI_AUTHOR, anki_contributions=3,
+               forum=("contact_author", "alice"), topic_id=KANJI),
+    ])
 
 
 PACKAGE_URL = "https://example.com/packages/{}/{}"
@@ -149,11 +167,14 @@ def latest_packages() -> dict[int, list[AddonPackage]]:
 
 
 def old_addons() -> list[AddonDetails]:
-    """Built before dataset 2.2: no license is assumed; before 2.4: forum topics have no created_by."""
+    """Built before dataset 2.2: no license is assumed; before 2.4 and 2.5: forum topics have no created_by and
+    shared_with; before 2.6: no Anki contributions."""
     addons = [a.model_copy(update={"license": None}) if a.license and a.license.source == "ankiweb_terms" else a
               for a in latest_addons()[1:]]
-    return [a.model_copy(update={"forum": a.forum.model_copy(update={"created_by": None})}) if a.forum else a
-            for a in addons]
+    addons = [a.model_copy(update={"github": a.github.model_copy(update={"owner_anki_contributions": None})})
+              if a.github else a for a in addons]
+    return [a.model_copy(update={"forum": a.forum.model_copy(update={"created_by": None, "shared_with": None})})
+            if a.forum else a for a in addons]
 
 
 def authors_of(addons: list[AddonDetails]) -> list[AuthorSummary]:
@@ -165,11 +186,14 @@ def authors_of(addons: list[AddonDetails]) -> list[AuthorSummary]:
     rows = []
     for author_id, group in groups.items():
         updates = [a.anki_web.update_date for a in group if a.anki_web.update_date]
+        contributions = [a.github.owner_anki_contributions for a in group
+                         if a.github and a.github.owner_anki_contributions is not None]
         rows.append(AuthorSummary(
             id=author_id, addon_count=len(group), addon_ids=sorted(a.id for a in group),
             forked_addon_count=sum(1 for a in group if a.forked_from), shared_item_count=len(group) + 1,
             likes=sum(a.anki_web.likes for a in group), dislikes=sum(a.anki_web.dislikes for a in group),
-            first_update=min(updates, default=None), last_update=max(updates, default=None)))
+            first_update=min(updates, default=None), last_update=max(updates, default=None),
+            anki_contributions=max(contributions, default=None)))
     return sorted(rows, key=lambda r: (-r.addon_count, r.id))
 
 

@@ -34,6 +34,7 @@
       <dt>Votes</dt><dd>{{ w.rating }} (👍 {{ w.likes }} · 👎 {{ w.dislikes }})</dd>
       <dt>Updated</dt><dd>{{ w.update_date or "unknown" }}</dd>
       <dt>Anki versions</dt><dd>{{ w.anki_version or "unknown" }}</dd>
+      {% if forum and forum.shared_with %}<dt>Addons in the forum topic</dt><dd>{{ forum.shared_with | length + 1 }} <small>(one forum topic for several addons)</small></dd>{% endif %}
       {% set license_sources = {"package_file": "from the license file in the package", "github": "from the GitHub repository",
                                 "package_header": "from the headers of the Python files", "readme": "from the README",
                                 "description": "from the AnkiWeb description",
@@ -70,6 +71,8 @@
       {% if gh.license %}<dt>License</dt><dd>{{ "A license file that GitHub does not recognize" if gh.license == "NOASSERTION" else gh.license }}</dd>{% endif %}
       {% if gh.language_bytes %}<dt>Languages</dt><dd>{{ gh.language_bytes | map(attribute="name") | join(", ") }}</dd>{% endif %}
       {% if gh.tests_count is not none %}<dt>Tests</dt><dd>{{ gh.tests_count }}</dd>{% endif %}
+      {% if gh.owner_anki_contributions is not none %}<dt>Owner's commits to Anki</dt><dd class="with-info">{{ gh.owner_anki_contributions }} {% call info("About commits to Anki") -%}
+        <p>The number of commits that the owner of this repository made to the code of Anki itself. Only commits made with a GitHub account count. Many commits show that the owner knows how Anki works inside.</p>{% endcall %}</dd>{% endif %}
     </dl>
     {% else %}<p>No GitHub repository linked.</p>{% endif %}
   </article>

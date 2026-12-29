@@ -57,14 +57,18 @@ means tested on an older Anki and still running; unsupported means Anki disables
 - duplicate_of and duplicates link an addon to its copies: other AnkiWeb listings with the same package file. Prefer \
 the original (the addon a copy points to) and say when an addon is a copy. github.shared_with lists other addons in \
 the same GitHub repo: its stars, commits and issues belong to the whole repo, so do not use them to compare addons of \
-one repo.
+one repo. forum.shared_with lists other addons with the same Anki Forum topic: its posts belong to the whole topic, so \
+do not use them to compare these addons.
 - For questions about the whole catalog, such as which author has the most addons or which license or AI tag is the \
 most common, call group_addons (by=author, license, ai_tag, ...; metric=addons, likes, stars, rating or \
 recently_updated) instead of comparing a few addons that you found. top_authors ranks authors and also counts their \
-shared decks. AnkiWeb shows no author names: author_name is the GitHub accounts of the author's addons, else the Anki \
-Forum accounts that created the support topics of the author's addons (forum_users; they are not GitHub accounts), \
-else 'author of <their most liked addon>'. To find the addons of an author by a name (a GitHub or Anki Forum account \
-that the visitor names, or an author_name, github_users or forum_users value from the tool results), call \
+shared decks. github.owner_anki_contributions is the number of commits that the owner of an addon's GitHub repo made \
+to Anki itself; anki_contributions in top_authors is the largest of these among an author's repos, and \
+metric=anki_contributions ranks by it. Many commits show that the author knows how Anki works inside. AnkiWeb \
+shows no author names: author_name is the GitHub accounts of the author's addons, else the Anki Forum accounts that \
+created the support topics of the author's addons (forum_users; they are not GitHub accounts), else 'author of \
+<their most liked addon>'. To find the addons of an author by a name (a GitHub or Anki Forum account that the \
+visitor names, or an author_name, github_users or forum_users value from the tool results), call \
 list_addons_by_author(author_name=...): it lists the addons of every author with that name. These names are account \
 names, not the real names of people. Link an author's name to the page of the author's addons, exactly like \
 [shigeyukey](/addon/8280891/author), with the id of any addon of that author from the tool results (addon_ids of \
