@@ -27,8 +27,10 @@ TAGS = [
     Tag(name="paid", group="status", description="Patreon-only, Pro tiers, subscriptions"),
 ]
 # The dataset version each snapshot was built with: OLD before the assumed license, the authors table,
-# forum.created_by, forum.shared_with and the Anki contributions.
-DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.6"}
+# forum.created_by, forum.shared_with, the Anki contributions and the GitHub accounts.
+DATASET_VERSIONS = {OLD: "2.0", LATEST: "2.7"}
+# The authors with a certain GitHub account, from the Contact Author links of their addons.
+GITHUB_ACCOUNTS = {KANJI: "alice"}
 ANKI_VERSIONS = [AnkiRelease(version="25.09.2", point_version=250902), AnkiRelease(version="25.09", point_version=250900),
                  AnkiRelease(version="2.1.66", point_version=66)]
 
@@ -177,7 +179,7 @@ def old_addons() -> list[AddonDetails]:
             if a.forum else a for a in addons]
 
 
-def authors_of(addons: list[AddonDetails]) -> list[AuthorSummary]:
+def authors_of(addons: list[AddonDetails], github_accounts: dict[int, str]) -> list[AuthorSummary]:
     """The authors table as the dataset derives it from the author groups: most addons first."""
     groups: dict[int, list[AddonDetails]] = {}
     for a in addons:
@@ -193,18 +195,18 @@ def authors_of(addons: list[AddonDetails]) -> list[AuthorSummary]:
             forked_addon_count=sum(1 for a in group if a.forked_from), shared_item_count=len(group) + 1,
             likes=sum(a.anki_web.likes for a in group), dislikes=sum(a.anki_web.dislikes for a in group),
             first_update=min(updates, default=None), last_update=max(updates, default=None),
-            anki_contributions=max(contributions, default=None)))
+            anki_contributions=max(contributions, default=None), github_account=github_accounts.get(author_id)))
     return sorted(rows, key=lambda r: (-r.addon_count, r.id))
 
 
-def mcp_server() -> MCPServer:
+def mcp_server(github_accounts: dict[int, str] = GITHUB_ACCOUNTS) -> MCPServer:
     snapshots = {OLD: old_addons(), LATEST: latest_addons()}
     infos = {d: SnapshotInfo(date=d, latest=d == LATEST, report_generation_date=LATEST_CREATED if d == LATEST else None,
                              dataset_version=DATASET_VERSIONS[d])
              for d in snapshots}
     tags = {d: TAGS for d in snapshots}
     anki_versions = {LATEST: ANKI_VERSIONS}  # OLD predates the list
-    return build_server(build_services(InMemoryAddonRepository(snapshots, infos, tags=tags,
-                                                               anki_versions=anki_versions,
-                                                               packages={LATEST: latest_packages()},
-                                                               authors={LATEST: authors_of(latest_addons())})))
+    repository = InMemoryAddonRepository(snapshots, infos, tags=tags, anki_versions=anki_versions,
+                                         packages={LATEST: latest_packages()},
+                                         authors={LATEST: authors_of(latest_addons(), github_accounts)})
+    return build_server(build_services(repository))

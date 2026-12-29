@@ -73,6 +73,8 @@ QUESTIONS_PAGE = 50
 TAG_PAGE = 30
 SEARCH_PAGE = 30
 SIMILAR_PAGE = 12
+AUTHOR_GROUPING = ("AnkiWeb shows no author names. The catalog finds the addons of one author from the lists of other "
+                   "addons on their AnkiWeb pages and from the Contact Author links that name the same GitHub account.")
 MAX_RELATED = 10  # linked copies or addons of the same repo on an addon page
 SUGGESTIONS = 10
 ANKIWEB_LINK = re.compile(r"/shared/info/(\d+)")
@@ -521,19 +523,18 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
         box: dict[str, Any] = {"a": details, "author": AuthorSummary.of(details, [AddonCard.model_validate(c) for c in cards]),
                                 "author_page": True}
         author = details["author"]
-        if (author.get("github_users") or author.get("forum_users")) and author.get("name"):
+        named = author.get("github_account") or author.get("github_users") or author.get("forum_users")
+        if named and author.get("name"):
             name = author["name"]
             return await page(request, "list.html", title_prefix="Addons by", title=name,
                               tab_title=f"{name}: addons on AnkiWeb",
-                              subtitle="AnkiWeb shows no author names. The catalog finds the addons of one author from "
-                                       "the lists of other addons on their AnkiWeb pages, and names the author by the "
-                                       "GitHub accounts of their addons, or by the Anki Forum accounts that created "
-                                       "the support topics of their addons.", cards=cards, **box)
+                              subtitle=f"{AUTHOR_GROUPING} It names the author by this GitHub account, by the owners "
+                                       "of the GitHub repositories of their addons, or by the Anki Forum accounts "
+                                       "that created the support topics of their addons.", cards=cards, **box)
         title = details["anki_web"]["title"]
         return await page(request, "list.html", title_prefix="Addons by the author of", title=title,
                           title_url=f"/addon/{addon_id}", tab_title=f"{title}: addons by the same author",
-                          subtitle="AnkiWeb shows no author names. The catalog finds the addons of one author from "
-                                   "the lists of other addons on their AnkiWeb pages.", cards=cards, **box)
+                          subtitle=AUTHOR_GROUPING, cards=cards, **box)
 
     @app.get("/addon/{addon_id}/repository", response_class=HTMLResponse)
     async def addon_repository(request: Request, addon_id: int) -> HTMLResponse:

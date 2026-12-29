@@ -19,7 +19,17 @@ from anki_addons_catalog.domain.models import LlmTurn, SearchFilters, ToolCall, 
 from anki_addons_catalog.interface.web.app import search_url
 from anki_addons_catalog.interface.web.security import PASS_COOKIE, HumanCheck
 from tests.conftest import FakeLlm
-from tests.fixtures import FORK, FORK_OF_FORK, HEATMAP, KANJI, KANJI_COPY, OCCLUSION, PACKAGE_URL
+from tests.fixtures import (
+    FORK,
+    FORK_OF_FORK,
+    GITHUB_ACCOUNTS,
+    HEATMAP,
+    KANJI,
+    KANJI_COPY,
+    OCCLUSION,
+    PACKAGE_URL,
+    mcp_server,
+)
 
 
 def settings(**overrides: Any) -> Settings:
@@ -233,7 +243,8 @@ def test_author_page_lists_addons_of_the_author(make_client: Any) -> None:
     html = make_client().get(f"/addon/{KANJI_COPY}/author").text
     assert "<h1>Addons by alice</h1>" in html
     assert "<title>alice: addons on AnkiWeb – Anki Addons Catalog</title>" in html
-    assert "names the author by the GitHub accounts of their addons" in html
+    assert ("from the Contact Author links that name the same GitHub account. It names the author by this GitHub "
+            "account, by the owners of the GitHub repositories of their addons") in html
     assert all(f'href="/addon/{i}"' in html for i in (KANJI, HEATMAP, KANJI_COPY))
     assert f'href="/addon/{OCCLUSION}"' not in html
 
@@ -283,8 +294,17 @@ def test_author_page_without_github_names_the_addon(make_client: Any) -> None:
 def test_addon_page_shows_author_name(make_client: Any, addon_id: int, name: str) -> None:
     html = make_client().get(f"/addon/{addon_id}").text
     assert f'<dt>Name</dt><dd class="with-info">{name} <details class="info">' in html
-    assert ("AnkiWeb shows no author names. The catalog names an author by the GitHub accounts of their addons. If "
-            "there are none, it uses the Anki Forum accounts that created the support topics of their addons.") in html
+    assert ("AnkiWeb shows no author names. The catalog names an author by the GitHub account in the Contact Author "
+            "links of their addons. If there is none, it uses the owners of the GitHub repositories of their addons. "
+            "If there are none, it uses the Anki Forum accounts that created the support topics of their addons.") in html
+
+
+def test_author_named_only_by_github_account() -> None:
+    """An author with a GitHub account from the Contact Author links, but no repo and no forum user."""
+    server = mcp_server(github_accounts={**GITHUB_ACCOUNTS, FORK_OF_FORK: "dave"})
+    with TestClient(create_app(settings(), catalog=McpCatalog(server, timeout_seconds=10), llm=scripted_llm())) as client:
+        html = client.get(f"/addon/{FORK_OF_FORK}/author").text
+    assert "<h1>Addons by dave</h1>" in html and "<title>dave: addons on AnkiWeb – Anki Addons Catalog</title>" in html
 
 
 def test_author_named_by_forum_user(make_client: Any) -> None:
@@ -315,7 +335,9 @@ def test_top_authors_page(make_client: Any) -> None:
     assert f'<a href="/addon/{KANJI}/author">alice</a>' in html
     assert f'<a href="/addon/{FORK_OF_FORK}/author">author of Heatmap Plus</a>' in html
     assert html.index(">alice</a>") < html.index(">BobDev</a>")  # 3 addons before 1
-    assert "by the Anki Forum\n  accounts that created the support topics of their addons" in html
+    assert ("Addons from several AnkiWeb accounts belong to one author when their Contact\n  Author links name the "
+            "same GitHub account") in html
+    assert "by the Anki Forum accounts that created the support topics of their addons, or\n  by their most liked addon" in html
     assert '<td class="num">197 / 5</td>' in html and '<td class="num">4</td>' in html  # likes, shared items
 
 

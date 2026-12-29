@@ -393,6 +393,8 @@ def test_prompt_explains_catalog_questions_and_assumed_license() -> None:
     assert "metric=anki_contributions ranks by it" in SYSTEM_PROMPT
     assert "github.owner_anki_contributions is the number of commits" in SYSTEM_PROMPT
     assert "forum.shared_with lists other addons with the same Anki Forum topic" in SYSTEM_PROMPT
+    assert "author_name is the author's own GitHub account (github_account" in SYSTEM_PROMPT
+    assert "AnkiWeb accounts whose Contact Author links name the same GitHub account count as one author" in SYSTEM_PROMPT
     assert "license_source 'ankiweb_terms' means that no license was found" in SYSTEM_PROMPT
 
 

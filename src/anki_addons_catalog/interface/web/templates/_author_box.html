@@ -7,7 +7,7 @@
     {% if author.addon_count is not none or author.github_users or author.contact_url %}
     <dl>
       {% if author.name %}<dt>Name</dt><dd class="with-info">{{ author.name }} {% call info("About author names") -%}
-        <p>AnkiWeb shows no author names. The catalog names an author by the GitHub accounts of their addons. If there are none, it uses the Anki Forum accounts that created the support topics of their addons. If there are none, it uses their most liked addon.</p>{% endcall %}</dd>{% endif %}
+        <p>AnkiWeb shows no author names. The catalog names an author by the GitHub account in the Contact Author links of their addons. If there is none, it uses the owners of the GitHub repositories of their addons. If there are none, it uses the Anki Forum accounts that created the support topics of their addons. If there are none, it uses their most liked addon.</p>{% endcall %}</dd>{% endif %}
       {% if author.addon_count is not none %}<dt>Addons on AnkiWeb</dt><dd>
         {%- if author_page %}{{ author.addon_count }}
         {%- elif author.addon_count > 1 %}{{ author.addon_count }} · <a href="/addon/{{ a.id }}/author">see all →</a>
