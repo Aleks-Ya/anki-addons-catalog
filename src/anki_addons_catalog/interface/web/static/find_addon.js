@@ -15,6 +15,12 @@
 
   const options = () => [...list.children];
 
+  // While a search runs, app.css shows a spinner in the field.
+  const setBusy = (busy) => {
+    if (busy) input.setAttribute("aria-busy", "true");
+    else input.removeAttribute("aria-busy");
+  };
+
   const setActive = (index) => {
     const all = options();
     active = index;
@@ -61,6 +67,7 @@
 
   const suggest = async (text) => {
     latest = text;
+    setBusy(!cache.has(text));
     if (!cache.has(text)) {
       try {
         const response = await fetch("/api/suggest?q=" + encodeURIComponent(text));
@@ -68,6 +75,8 @@
         cache.set(text, await response.json());
       } catch {
         return;  // offline: keep the list as it is
+      } finally {
+        if (text === latest) setBusy(false);  // else a newer search still runs, or the form was submitted
       }
     }
     if (text === latest && document.activeElement === input) show(cache.get(text), text);
@@ -76,7 +85,7 @@
   input.addEventListener("input", () => {
     clearTimeout(timer);
     const text = input.value.trim();
-    if (!text) { latest = ""; close(); return; }
+    if (!text) { latest = ""; setBusy(false); close(); return; }
     timer = setTimeout(() => suggest(text), 150);
   });
 
@@ -106,6 +115,10 @@
   });
 
   form.addEventListener("submit", (e) => {
-    if (!input.value.trim()) e.preventDefault();
+    if (!input.value.trim()) { e.preventDefault(); return; }
+    clearTimeout(timer);
+    latest = "";  // drop the answers still on their way
+    setBusy(true);  // until the next page opens
   });
+  window.addEventListener("pageshow", () => setBusy(false));  // Back may restore the page as it was when left
 })();

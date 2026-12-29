@@ -119,6 +119,7 @@ footer.container { margin-top: 3rem; color: var(--pico-muted-color); }
 /* Suggestions of the "Addon ID or title" field: a list below the field, over the filters. */
 .combo { position: relative; }
 .combo [role=combobox] { cursor: text; }  /* Pico gives every [aria-controls] a pointer, as if it were a button */
+.combo input[aria-busy=true] { --pico-icon-search: var(--pico-icon-loading); }  /* a spinner in place of the magnifier */
 .combo [role=listbox], .combo-none { position: absolute; inset-inline: 0; top: 100%; z-index: 10; margin: 0;
                         padding: .25rem 0; max-height: 20rem; overflow-y: auto;
                         background: var(--pico-dropdown-background-color);
