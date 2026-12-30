@@ -9,7 +9,6 @@ from pydantic import BaseModel
 AI_PROVENANCE = "AI-generated summary; may contain mistakes."
 OBSOLETE_TAG = "obsolete"
 PAID_TAG = "paid"
-AI_TAG = "ai"
 SORTS = {"rating": "Best rated", "likes": "Likes", "stars": "GitHub stars", "update_date": "Recently updated",
          "anki_version": "Newest Anki version"}
 MIN_RATINGS = (10, 50, 200)
@@ -107,21 +106,6 @@ class AuthorSummary:
                    dislikes=sum(c.dislikes for c in cards),
                    last_update=max((c.update_date for c in cards if c.update_date), default=None),
                    github_users=users, forum_users=author.get("forum_users") or [], contact_url=contact)
-
-
-def ai_use_reasons(ai_development: dict[str, list[str]] | None, ai_tags: list[str]) -> list[str]:
-    """Why an addon counts as built with AI, one sentence per signal; empty when there is no signal.
-
-    An addon with AI features counts too: its author uses AI, so most likely also to write the code."""
-    evidence = ai_development or {}
-    reasons: list[str] = []
-    if evidence.get("tooling"):
-        reasons.append(f"The GitHub repository has files of AI coding tools: {', '.join(evidence['tooling'])}.")
-    if evidence.get("declaration"):
-        reasons.append(f"The description says that AI was used: {', '.join(evidence['declaration'])}.")
-    if AI_TAG in ai_tags:
-        reasons.append("The addon has AI features.")
-    return reasons
 
 
 @dataclass(frozen=True)

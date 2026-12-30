@@ -498,23 +498,49 @@ def test_cards_mark_copies(make_client: Any) -> None:
             '<mark>copy</mark></a>') in html
 
 
-AI_REASONS = {KANJI: "The GitHub repository has files of AI coding tools: claude-code, cursor.",
-              OCCLUSION: "The description says that AI was used: vibe-coded.",
-              FORK_OF_FORK: "The addon has AI features."}
+TOOLS_LINE = '<dt>AI coding tools</dt><dd class="with-info">{} <details class="info"><summary aria-label="About AI coding tools"'
+DECLARATION_LINE = "<dt>AI use in the description</dt><dd>vibe-coded</dd>"
 
 
-@pytest.mark.parametrize(("addon_id", "reason"), AI_REASONS.items())
-def test_addon_page_marks_addons_built_with_ai(make_client: Any, addon_id: int, reason: str) -> None:
-    header = make_client().get(f"/addon/{addon_id}").text.split("</hgroup>")[0]
-    assert f'<mark title="{reason}">Built with AI</mark>' in header
+def test_addon_page_shows_ai_coding_tools_in_github_box(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{KANJI}").text
+    assert TOOLS_LINE.format("claude-code, cursor") in html.split("<h3>GitHub</h3>")[1].split("</article>")[0]
+    assert "AI use in the description" not in html
 
 
-def test_addon_page_without_ai_signal_has_no_ai_mark(make_client: Any) -> None:
-    assert "Built with AI" not in make_client().get(f"/addon/{HEATMAP}").text.split("</hgroup>")[0]
+def test_addon_page_shows_ai_declaration_in_ankiweb_box(make_client: Any) -> None:
+    html = make_client().get(f"/addon/{OCCLUSION}").text
+    assert DECLARATION_LINE in html.split("<h3>AnkiWeb</h3>")[1].split("</article>")[0]
 
 
-def test_cards_do_not_mark_addons_built_with_ai(make_client: Any) -> None:
-    assert "Built with AI" not in make_client().get("/search", params={"obsolete": "1"}).text
+@pytest.mark.parametrize("addon_id", [OCCLUSION, FORK])
+def test_addon_page_says_when_no_ai_coding_tools_are_found(make_client: Any, addon_id: int) -> None:
+    html = make_client().get(f"/addon/{addon_id}").text
+    assert TOOLS_LINE.format("Not found") in html.split("<h3>GitHub</h3>")[1].split("</article>")[0]
+    assert "does not mean that AI was not used" in html
+
+
+def test_addon_page_ai_coding_tools_unknown_for_unreadable_repository(make_client: Any,
+                                                                      monkeypatch: pytest.MonkeyPatch) -> None:
+    original = CatalogService.addon
+
+    async def unreadable(self: CatalogService, addon_id: int) -> dict[str, Any]:
+        details = await original(self, addon_id)
+        return {**details, "github": {**details["github"], "tests_count": None}}
+
+    monkeypatch.setattr(CatalogService, "addon", unreadable)
+    assert TOOLS_LINE.format("unknown") in make_client().get(f"/addon/{OCCLUSION}").text
+
+
+@pytest.mark.parametrize("addon_id", [HEATMAP, FORK_OF_FORK])  # the fork of a fork has only the "ai" tag
+def test_addon_page_without_repository_or_ai_words_has_no_ai_lines(make_client: Any, addon_id: int) -> None:
+    html = make_client().get(f"/addon/{addon_id}").text
+    assert "AI coding tools" not in html and "AI use in the description" not in html
+
+
+@pytest.mark.parametrize("path", [f"/addon/{KANJI}", f"/addon/{OCCLUSION}", f"/addon/{FORK_OF_FORK}", "/search?obsolete=1"])
+def test_pages_have_no_built_with_ai_badge(make_client: Any, path: str) -> None:
+    assert "Built with AI" not in make_client().get(path).text
 
 
 def test_copy_page_links_its_original(make_client: Any) -> None:

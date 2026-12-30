@@ -43,7 +43,6 @@ from anki_addons_catalog.domain.models import (
     AnswerEvent,
     AuthorSummary,
     SearchFilters,
-    ai_use_reasons,
 )
 from anki_addons_catalog.domain.ports import CatalogPort
 from anki_addons_catalog.interface.web.rendering import (
@@ -476,7 +475,6 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
         relation = details.get("forked_from")
         copy_of = details.get("duplicate_of")
         anki = anki.strip()[:20]
-        card = AddonCard.from_details(details)
         author_task = asyncio.create_task(author_cards(addon_id) if details.get("author") else asyncio.sleep(0, None))
         maintenance, similar, readme, description_html, description, family = await asyncio.gather(
             ctx.catalog.maintenance(addon_id), ctx.catalog.similar(addon_id), ctx.catalog.readme(addon_id),
@@ -493,7 +491,7 @@ def create_web_app(ctx: WebContext, close: Any = None) -> FastAPI:
             ctx.catalog.compatibility(addon_id, anki) if anki else asyncio.sleep(0, None), anki_versions(),
             related([copy_of["id"]] if copy_of else []), related(details.get("duplicates") or []),
             downloadable_packages(addon_id))
-        return await page(request, "addon.html", a=details, ai_reasons=ai_use_reasons(card.ai_development, card.ai_tags),
+        return await page(request, "addon.html", a=details,
                     maintenance=None if isinstance(maintenance, BaseException) else maintenance,
                     similar=[] if isinstance(similar, BaseException) else similar,
                     readme=None if isinstance(readme, BaseException) else readme,

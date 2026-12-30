@@ -11,8 +11,7 @@
 <hgroup>
   <h1>{{ w.title }}</h1>
   <p>AnkiWeb addon <code>{{ a.id }}</code>
-    {% if gh and gh.archived %}<mark>GitHub repository archived</mark>{% endif %}
-    {% if ai_reasons %}<mark title="{{ ai_reasons | join(' ') }}">Built with AI</mark>{% endif %}</p>
+    {% if gh and gh.archived %}<mark>GitHub repository archived</mark>{% endif %}</p>
   {% if parent %}{% set p, evidence = parent %}<p class="fork-of">Fork of <a href="/addon/{{ p.id }}">{{ p.title }}</a>{% if evidence == "ai" %} <small title="Detected by an AI reading the description">(AI-detected; may be wrong)</small>{% endif %}</p>{% endif %}
   {% if original %}<p class="copy-of" title="The newest package of this addon is the same file as the original's">Copy of <a href="/addon/{{ original.id }}">{{ original.title }}</a></p>{% endif %}
   {% if copies %}<p class="copies" title="The newest package of these addons is the same file as this addon's">Copies of this addon: {% for c in copies %}<a href="/addon/{{ c.id }}">{{ c.title }}</a>{{ ", " if not loop.last }}{% endfor %}</p>{% endif %}
@@ -49,6 +48,7 @@
         <p>A match does not prove malware. No match does not prove that the code is safe.</p>{% endcall %}</dd>{% endif %}
       {% if a.package and a.package.language_bytes %}<dt>Languages</dt><dd>{{ a.package.language_bytes | map(attribute="name") | join(", ") }}</dd>{% endif %}
       {% if w.description_language %}<dt>Description language</dt><dd>{{ w.description_language }}</dd>{% endif %}
+      {% if w.ai_declaration_markers %}<dt>AI use in the description</dt><dd>{{ w.ai_declaration_markers | join(", ") }}</dd>{% endif %}
     </dl>
   </article>
   <article>
@@ -71,6 +71,11 @@
       {% if gh.license %}<dt>License</dt><dd>{{ "A license file that GitHub does not recognize" if gh.license == "NOASSERTION" else gh.license }}</dd>{% endif %}
       {% if gh.language_bytes %}<dt>Languages</dt><dd>{{ gh.language_bytes | map(attribute="name") | join(", ") }}</dd>{% endif %}
       {% if gh.tests_count is not none %}<dt>Tests</dt><dd>{{ gh.tests_count }}</dd>{% endif %}
+      <dt>AI coding tools</dt><dd class="with-info">{% if gh.ai_tooling_markers %}{{ gh.ai_tooling_markers | join(", ") }}
+        {%- elif gh.tests_count is none %}unknown{# the files of the repository could not be read #}
+        {%- else %}Not found{% endif %} {% call info("About AI coding tools") -%}
+        <p>Signs of AI coding tools in the GitHub repository: their files (for example <code>CLAUDE.md</code> or <code>.cursor</code>) and phrases in the README.</p>
+        <p>“Not found” does not mean that AI was not used: many authors leave no such signs.</p>{% endcall %}</dd>
       {% if gh.owner_anki_contributions is not none %}<dt>Commits to Anki</dt><dd class="with-info">{{ gh.owner_anki_contributions }} {% call info("About commits to Anki") -%}
         <p>The number of commits that the owner of this repository made to the code of <a href="https://github.com/ankitects/anki" target="_blank" rel="noopener">Anki</a> itself.</p>
         <p>The real number can be higher: GitHub links a commit to an account by its email address, and some commits use another address.</p>
