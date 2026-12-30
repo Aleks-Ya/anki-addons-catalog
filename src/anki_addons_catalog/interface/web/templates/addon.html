@@ -78,8 +78,8 @@
         <p>“Not found” does not mean that AI was not used: many authors leave no such signs.</p>{% endcall %}</dd>
       {% if gh.owner_anki_contributions is not none %}<dt>Commits to Anki</dt><dd class="with-info">{{ gh.owner_anki_contributions }} {% call info("About commits to Anki") -%}
         <p>The number of commits that the owner of this repository made to the code of <a href="https://github.com/ankitects/anki" target="_blank" rel="noopener">Anki</a> itself.</p>
-        <p>The real number can be higher: GitHub links a commit to an account by its email address, and some commits use another address.</p>
-        <p>Many commits show that the owner knows how Anki works inside.</p>{% endcall %}</dd>{% endif %}
+        <p>Many commits show that the owner knows how Anki works inside.</p>
+        <p>The real number can be higher: GitHub links a commit to an account by its email address, and some commits use another address.</p>{% endcall %}</dd>{% endif %}
     </dl>
     {% else %}<p>No GitHub repository linked.</p>{% endif %}
   </article>
